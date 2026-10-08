@@ -14,14 +14,13 @@
 - [x] 21 тест зелёный (0f1d2a1)
 
 ## Спринт 2 — Парсер .docx и маппинг
-- [~] parser.py: zipfile + ElementTree, virtualText, apply_edits, rebuild_zip (ADR-008)
-- [~] mapping.py: схема anonlex.mapping/1.0 (ADR-003)
-- [ ] test_parser.py + test_mapping.py: 31 passed
-- [ ] Патчи: pyproject (убрать docx-extra), NOTICE.md, ADR-008/009 в 03_ADR.md
-- [ ] Коммит №2
+- [x] parser.py: zipfile + ElementTree, virtualText, apply_edits, rebuild_zip (ADR-008) (2026-10-08, b399ac6)
+- [x] mapping.py: схема anonlex.mapping/1.0 (ADR-003) (2026-10-08, b399ac6)
+- [x] test_parser.py + test_mapping.py: 31 passed (2026-10-08, b399ac6)
+- [x] Патчи: pyproject (убрать docx-extra), NOTICE.md, ADR-008/009 в 03_ADR.md (2026-10-08, b399ac6)
 
 ## Спринт 3 — Поиск сущностей и пайплайн
-- [ ] finder.py: правила + контекстные лейблы + валидаторы (SWIFT/IBAN только с лейблом)
+- [~] finder.py: правила + контекстные лейблы + валидаторы (SWIFT/IBAN/KPP только с лейблом)
 - [ ] knowledge.py: блок реквизитов, формы ФИО («Иванов И.И.» ≡ «Иванова Ивана Ивановича»)
 - [ ] pipeline.py: файл → файл + маппинг; очистка метаданных docProps
 - [ ] Первые 10 документов корпуса
