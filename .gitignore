@@ -6,4 +6,8 @@ venv/
 *.egg-info/
 dist/
 build/
+.env
+samples/*.anon.docx
+samples/*.mapping.json
 samples/corpus/
+samples/real/
