@@ -1,0 +1,17 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+*.egg-info
+dist
+build
+.env
+.env.server
+server/audit.db
+samples
+tests
+bot
+docs
+tools

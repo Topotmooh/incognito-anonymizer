@@ -1,0 +1,13 @@
+services:
+  anonlex:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.server
+    volumes:
+      - audit-data:/app/server/data
+    restart: unless-stopped
+
+volumes:
+  audit-data:
