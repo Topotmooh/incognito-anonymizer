@@ -1,8 +1,8 @@
-"""Сквозной пайплайн анонимизации: файл → файл + маппинг (спринт 3b + 5c).
+"""Сквозной пайплайн анонимизации: файл → файл + маппинг (спринты 3b + 5c + 5e).
 
-Поддерживает .docx (через stdlib-парсер) и .pdf с текстовым слоем
-(через PyMuPDF, ADR-011). Функция anonymize_file определяет формат
-по расширению и делегирует соответствующему обработчику.
+Поддерживает .docx (stdlib-парсер), .pdf с текстовым слоем (PyMuPDF, ADR-011)
+и legacy .doc (конвертация во .docx внешним бэкендом, спринт 5e).
+Функция anonymize_file определяет формат по расширению и делегирует.
 """
 
 from __future__ import annotations
@@ -137,14 +137,19 @@ def anonymize_docx(data: bytes, enabled: Optional[Set[str]] = None) -> Anonymize
 
 
 def anonymize_file(data: bytes, filename: str = "document.docx") -> AnonymizeResult:
-    """Анонимизирует файл (.docx или .pdf) и возвращает результат.
+    """Анонимизирует файл (.docx, .doc или .pdf) и возвращает результат.
 
-    Определяет формат по расширению и делегирует соответствующему обработчику.
+    .doc сначала конвертируется в .docx внешним бэкендом (LibreOffice
+    или Word через COM, спринт 5e). Результат для .doc отдаётся как .docx.
     """
-    if filename.lower().endswith(".pdf"):
+    lower = filename.lower()
+    if lower.endswith(".pdf"):
         from anonlex.pdf_anonymizer import anonymize_pdf
 
         pdf_bytes, mapping, spans = anonymize_pdf(data)
         return AnonymizeResult(pdf_bytes, mapping, spans)
-    else:
-        return anonymize_docx(data)
+    if lower.endswith(".doc"):
+        from anonlex.doc_converter import doc_to_docx
+
+        data = doc_to_docx(data)
+    return anonymize_docx(data)

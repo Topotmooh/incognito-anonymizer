@@ -146,3 +146,96 @@ button:hover {
 .audit-entry strong {
     color: var(--accent);
 }
+
+.hint {
+    color: var(--mute);
+    font-size: 13px;
+    margin-top: 4px;
+}
+
+/* Визуализация результата для юристов (не-программистов) */
+h3 {
+    margin: 24px 0 10px;
+    font-size: 16px;
+    color: var(--ink);
+}
+
+h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: var(--ink-dim);
+    font-weight: 600;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+th {
+    color: var(--ink-dim);
+    font-weight: 600;
+}
+
+.ph {
+    background: rgba(74, 222, 128, 0.15);
+    color: var(--accent);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: monospace;
+}
+
+.download-link {
+    display: inline-block;
+    margin-top: 12px;
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.download-link:hover {
+    text-decoration: underline;
+}
+
+.preview-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.preview-cols pre {
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 13px;
+    line-height: 1.5;
+    max-height: 360px;
+    overflow: auto;
+    font-family: inherit;
+}
+
+.mark-before {
+    background: rgba(251, 113, 133, 0.22);
+    border-radius: 3px;
+}
+
+.mark-after {
+    background: rgba(74, 222, 128, 0.22);
+    border-radius: 3px;
+}
+
+@media (max-width: 720px) {
+    .preview-cols {
+        grid-template-columns: 1fr;
+    }
+}

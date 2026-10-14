@@ -26,11 +26,31 @@
         <div id="app-screen" class="card" style="display: none;">
             <h2>Анонимизация документа</h2>
             <form id="upload-form">
-                <input type="file" id="file" accept=".docx" required>
+                <input type="file" id="file" accept=".doc,.docx,.pdf" required>
+                <p class="hint">Поддерживаются .docx, .doc (конвертируется в .docx) и .pdf с текстовым слоем (до 20 МБ). Скан-PDF пока не обрабатываются.</p>
                 <button type="submit">Обработать</button>
             </form>
             <div id="status"></div>
             <div id="result"></div>
+
+            <div id="mapping-block" style="display: none;">
+                <h3>Что найдено и чем заменено</h3>
+                <table id="mapping-table"></table>
+            </div>
+
+            <div id="preview-block" style="display: none;">
+                <h3>До / После</h3>
+                <div class="preview-cols">
+                    <div>
+                        <h4>Оригинал (секреты подсвечены)</h4>
+                        <pre id="preview-before"></pre>
+                    </div>
+                    <div>
+                        <h4>Обезличено (замены подсвечены)</h4>
+                        <pre id="preview-after"></pre>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div id="audit-screen" class="card" style="display: none;">
