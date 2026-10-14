@@ -1,0 +1,149 @@
+/* Цвета из DESIGN.md */
+:root {
+    --bg: #0b1510;
+    --bg-2: #101e17;
+    --card: #13241c;
+    --line: #1f3a2c;
+    --ink: #e8f5ee;
+    --ink-dim: #a7c3b4;
+    --mute: #6a8578;
+    --accent: #4ade80;
+    --accent-2: #86efac;
+    --accent-dim: #2f8a52;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 48px 24px;
+}
+
+header {
+    text-align: center;
+    margin-bottom: 48px;
+}
+
+h1 {
+    font-size: clamp(42px, 8.5vw, 92px);
+    font-weight: 400;
+    line-height: 0.95;
+    color: var(--accent);
+    margin-bottom: 16px;
+}
+
+.subtitle {
+    color: var(--ink-dim);
+    font-size: 16px;
+}
+
+.card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    margin-bottom: 24px;
+}
+
+h2 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    color: var(--ink);
+}
+
+form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="file"] {
+    height: 44px;
+    padding: 0 12px;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--ink);
+    font-size: 16px;
+}
+
+input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+button {
+    height: 44px;
+    padding: 0 24px;
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: var(--radius-md);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+button:hover {
+    background: var(--accent-2);
+}
+
+.error {
+    color: #fb7185;
+    margin-top: 8px;
+    font-size: 14px;
+}
+
+#status {
+    margin-top: 16px;
+    color: var(--ink-dim);
+}
+
+#result {
+    margin-top: 16px;
+}
+
+#result a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+#result a:hover {
+    text-decoration: underline;
+}
+
+#audit-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.audit-entry {
+    background: var(--bg-2);
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.audit-entry strong {
+    color: var(--accent);
+}

@@ -1,8 +1,8 @@
-"""Сквозной пайплайн анонимизации .docx: файл → файл + маппинг (спринт 3b).
+"""Сквозной пайплайн анонимизации: файл → файл + маппинг (спринт 3b + 5c).
 
-Порядок: разбор → блок реквизитов → поиск (finder + знания) → разрешение
-пересечений → плейсхолдеры с консистентностью по ключу → правки узлов →
-очистка метаданных → сборка ZIP.
+Поддерживает .docx (через stdlib-парсер) и .pdf с текстовым слоем
+(через PyMuPDF, ADR-011). Функция anonymize_file определяет формат
+по расширению и делегирует соответствующему обработчику.
 """
 
 from __future__ import annotations
@@ -134,3 +134,17 @@ def anonymize_docx(data: bytes, enabled: Optional[Set[str]] = None) -> Anonymize
             replaced[CORE_PROPS] = raw.encode("utf-8")
 
     return AnonymizeResult(rebuild_zip(data, replaced), mapping, total_spans)
+
+
+def anonymize_file(data: bytes, filename: str = "document.docx") -> AnonymizeResult:
+    """Анонимизирует файл (.docx или .pdf) и возвращает результат.
+
+    Определяет формат по расширению и делегирует соответствующему обработчику.
+    """
+    if filename.lower().endswith(".pdf"):
+        from anonlex.pdf_anonymizer import anonymize_pdf
+
+        pdf_bytes, mapping, spans = anonymize_pdf(data)
+        return AnonymizeResult(pdf_bytes, mapping, spans)
+    else:
+        return anonymize_docx(data)

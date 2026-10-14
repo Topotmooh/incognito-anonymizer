@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AnonLex — Анонимизация документов</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>AnonLex</h1>
+            <p class="subtitle">Локальная анонимизация персональных и коммерческих данных</p>
+        </header>
+
+        <div id="login-screen" class="card">
+            <h2>Вход</h2>
+            <form id="login-form">
+                <input type="text" id="username" placeholder="Логин" required>
+                <input type="password" id="password" placeholder="Пароль" required>
+                <button type="submit">Войти</button>
+            </form>
+            <p id="login-error" class="error"></p>
+        </div>
+
+        <div id="app-screen" class="card" style="display: none;">
+            <h2>Анонимизация документа</h2>
+            <form id="upload-form">
+                <input type="file" id="file" accept=".docx" required>
+                <button type="submit">Обработать</button>
+            </form>
+            <div id="status"></div>
+            <div id="result"></div>
+        </div>
+
+        <div id="audit-screen" class="card" style="display: none;">
+            <h2>Журнал аудита</h2>
+            <div id="audit-list"></div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
