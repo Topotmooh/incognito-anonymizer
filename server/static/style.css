@@ -1,241 +1,906 @@
+/* ==========================================================================
+   Incognito — Стили офисного интерфейса
+   ==========================================================================
+   Совместимо с Tailwind CSS через CDN.
+   Все кастомные классы написаны на чистом CSS (без @apply).
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. CSS-переменные (цветовая схема Office 2024)
+   -------------------------------------------------------------------------- */
 :root {
-    --bg: #0b1510;
-    --bg-2: #101e17;
-    --card: #13241c;
-    --line: #1f3a2c;
-    --ink: #e8f5ee;
-    --ink-dim: #a7c3b4;
-    --mute: #6a8578;
-    --accent: #4ade80;
-    --accent-2: #86efac;
-    --accent-dim: #2f8a52;
-    --radius-md: 12px;
-    --radius-lg: 16px;
+    /* Основные цвета */
+    --color-primary: #16a34a;        /* Зелёный (кнопки, успех) */
+    --color-primary-hover: #15803d;
+    --color-primary-active: #166534;
+    --color-danger: #dc2626;         /* Красный (ошибки, секреты) */
+    --color-danger-bg: #fee2e2;
+    --color-warning: #f59e0b;        /* Жёлтый (предупреждения) */
+    --color-warning-bg: #fef3c7;
+    --color-info: #2563eb;           /* Синий (инфо) */
+    --color-info-bg: #dbeafe;
+
+    /* Нейтральные цвета (офисная палитра) */
+    --color-bg: #f3f4f6;             /* Фон страницы (как в Excel) */
+    --color-surface: #ffffff;        /* Фон панелей */
+    --color-border: #d1d5db;         /* Границы */
+    --color-border-light: #e5e7eb;
+    --color-text: #1f2937;           /* Основной текст */
+    --color-text-secondary: #6b7280; /* Вторичный текст */
+    --color-text-muted: #9ca3af;
+
+    /* Подсветка */
+    --color-secret-bg: #fee2e2;      /* Красный фон для секретов */
+    --color-secret-text: #991b1b;
+    --color-placeholder-bg: #dcfce7; /* Зелёный фон для плейсхолдеров */
+    --color-placeholder-text: #166534;
+
+    /* Размеры */
+    --sidebar-width: 288px;          /* 18rem */
+    --header-height: 64px;
+    --preview-height: 256px;         /* 16rem */
 }
 
-* {
-    margin: 0;
-    padding: 0;
+/* --------------------------------------------------------------------------
+   2. Сброс и базовые стили
+   -------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
     box-sizing: border-box;
 }
 
-body {
-    font-family: 'Inter', system-ui, sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    line-height: 1.55;
-    min-height: 100vh;
-}
-
-.container {
-    max-width: 800px;
-    margin: 0 auto;
-    padding: 48px 24px;
-}
-
-header {
-    text-align: center;
-    margin-bottom: 48px;
-}
-
-h1 {
-    font-size: clamp(42px, 8.5vw, 92px);
-    font-weight: 400;
-    line-height: 0.95;
-    color: var(--accent);
-    margin-bottom: 16px;
-}
-
-.subtitle {
-    color: var(--ink-dim);
-    font-size: 16px;
-}
-
-.card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: 24px;
-    margin-bottom: 24px;
-}
-
-h2 {
-    font-size: 20px;
-    font-weight: 600;
-    margin-bottom: 16px;
-    color: var(--ink);
-}
-
-form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-input[type="text"],
-input[type="password"],
-input[type="file"] {
-    height: 44px;
-    padding: 0 12px;
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    color: var(--ink);
-    font-size: 16px;
-}
-
-input:focus {
-    outline: none;
-    border-color: var(--accent);
-}
-
-button {
-    height: 44px;
-    padding: 0 24px;
-    background: var(--accent);
-    color: var(--bg);
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 16px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s ease;
-}
-
-button:hover {
-    background: var(--accent-2);
-}
-
-.error {
-    color: #fb7185;
-    margin-top: 8px;
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: 'Segoe UI', 'Microsoft Sans Serif', Tahoma, Geneva, Verdana, sans-serif;
     font-size: 14px;
+    line-height: 1.5;
+    color: var(--color-text);
+    background: var(--color-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
-#status {
-    margin-top: 16px;
-    color: var(--ink-dim);
+/* --------------------------------------------------------------------------
+   3. Офисные скроллбары (как в Excel / Word)
+   -------------------------------------------------------------------------- */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
 }
 
-#result {
-    margin-top: 16px;
+::-webkit-scrollbar-track {
+    background: #f3f4f6;
 }
 
-#result a {
-    color: var(--accent);
+::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 5px;
+    border: 2px solid #f3f4f6;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #a1a1aa;
+}
+
+::-webkit-scrollbar-corner {
+    background: #f3f4f6;
+}
+
+/* --------------------------------------------------------------------------
+   4. Офисные панели (карточки)
+   -------------------------------------------------------------------------- */
+.office-panel {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.office-panel-header {
+    background: #f9fafb;
+    border-bottom: 1px solid var(--color-border);
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--color-text);
+}
+
+.office-panel-body {
+    padding: 16px;
+}
+
+/* --------------------------------------------------------------------------
+   5. Офисные кнопки
+   -------------------------------------------------------------------------- */
+.office-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s ease;
     text-decoration: none;
+    white-space: nowrap;
 }
 
-#result a:hover {
-    text-decoration: underline;
+.office-btn:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
 }
 
-#audit-list {
+.office-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Основная кнопка (зелёная) */
+.office-btn-primary {
+    background: var(--color-primary);
+    color: white;
+    border-color: var(--color-primary-hover);
+}
+
+.office-btn-primary:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+}
+
+.office-btn-primary:active:not(:disabled) {
+    background: var(--color-primary-active);
+}
+
+/* Вторичная кнопка (белая с рамкой) */
+.office-btn-secondary {
+    background: white;
+    color: var(--color-text);
+    border-color: var(--color-border);
+}
+
+.office-btn-secondary:hover:not(:disabled) {
+    background: #f9fafb;
+    border-color: #9ca3af;
+}
+
+.office-btn-secondary:active:not(:disabled) {
+    background: #f3f4f6;
+}
+
+/* Опасная кнопка (красная) */
+.office-btn-danger {
+    background: var(--color-danger);
+    color: white;
+    border-color: #b91c1c;
+}
+
+.office-btn-danger:hover:not(:disabled) {
+    background: #b91c1c;
+}
+
+/* Большая кнопка (для главной кнопки "Обработать") */
+.office-btn-lg {
+    padding: 12px 24px;
+    font-size: 16px;
+}
+
+/* Полноширинная кнопка */
+.office-btn-block {
+    width: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   6. Офисные вкладки
+   -------------------------------------------------------------------------- */
+.office-tabs {
+    display: flex;
+    gap: 0;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    padding: 0 16px;
+}
+
+.office-tab {
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.office-tab:hover {
+    color: var(--color-text);
+    background: #f9fafb;
+}
+
+.office-tab.active {
+    color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
+    background: #f0fdf4;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   7. Офисная верхняя панель (header)
+   -------------------------------------------------------------------------- */
+.office-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    padding: 12px 20px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.office-header-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.office-header-logo {
+    width: 32px;
+    height: 32px;
+    background: var(--color-primary);
+    color: white;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 18px;
+}
+
+.office-header-text h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.office-header-text p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+}
+
+.office-header-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--color-text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   8. Офисная левая панель (sidebar)
+   -------------------------------------------------------------------------- */
+.office-sidebar {
+    width: var(--sidebar-width);
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    padding: 16px;
+    overflow-y: auto;
+    flex-shrink: 0;
+}
+
+.office-sidebar-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-secondary);
+    margin: 0 0 12px 0;
+}
+
+.office-sidebar-section {
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--color-border-light);
+}
+
+.office-sidebar-section:last-child {
+    border-bottom: none;
+}
+
+/* --------------------------------------------------------------------------
+   9. Зона загрузки файла (drag-and-drop)
+   -------------------------------------------------------------------------- */
+.file-drop-zone {
+    border: 2px dashed var(--color-border);
+    border-radius: 6px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    background: #f9fafb;
+}
+
+.file-drop-zone:hover {
+    border-color: #9ca3af;
+    background: #f3f4f6;
+}
+
+.file-drop-zone.dragging {
+    border-color: var(--color-primary);
+    background: #f0fdf4;
+}
+
+.file-drop-zone-icon {
+    font-size: 32px;
+    margin-bottom: 8px;
+}
+
+.file-drop-zone-text {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text);
+    margin: 0 0 4px 0;
+}
+
+.file-drop-zone-hint {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   10. Подсветка сущностей (секреты и плейсхолдеры)
+   -------------------------------------------------------------------------- */
+
+/* Секреты в оригинале (красная подсветка) */
+.secret-highlight {
+    background: var(--color-secret-bg);
+    color: var(--color-secret-text);
+    padding: 0 3px;
+    border-radius: 3px;
+    font-weight: 500;
+    border-bottom: 1px solid #fca5a5;
+}
+
+/* Плейсхолдеры в обезличенном тексте (зелёная подсветка) */
+.placeholder-highlight {
+    background: var(--color-placeholder-bg);
+    color: var(--color-placeholder-text);
+    padding: 0 3px;
+    border-radius: 3px;
+    font-weight: 600;
+    font-family: 'Consolas', 'Courier New', monospace;
+    border-bottom: 1px solid #86efac;
+}
+
+/* --------------------------------------------------------------------------
+   11. Панели превью "До / После"
+   -------------------------------------------------------------------------- */
+.preview-container {
+    display: flex;
+    height: var(--preview-height);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+}
+
+.preview-panel {
+    flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    overflow: hidden;
+}
+
+.preview-panel + .preview-panel {
+    border-left: 1px solid var(--color-border);
+}
+
+.preview-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f9fafb;
+    border-bottom: 1px solid var(--color-border);
+    padding: 8px 12px;
+    flex-shrink: 0;
+}
+
+.preview-panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text);
+    margin: 0;
+}
+
+.preview-panel-badge {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 10px;
+}
+
+.preview-panel-badge.secret {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+}
+
+.preview-panel-badge.placeholder {
+    background: var(--color-placeholder-bg);
+    color: var(--color-placeholder-text);
+}
+
+.preview-panel-content {
+    flex: 1;
+    padding: 12px;
+    overflow: auto;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   12. Таблицы (маппинг, журнал аудита)
+   -------------------------------------------------------------------------- */
+.office-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.office-table thead {
+    background: #f9fafb;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.office-table th {
+    text-align: left;
+    padding: 10px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-text-secondary);
+}
+
+.office-table td {
+    padding: 10px 12px;
+    font-size: 14px;
+    border-bottom: 1px solid var(--color-border-light);
+    vertical-align: middle;
+}
+
+.office-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.office-table tbody tr:hover {
+    background: #f9fafb;
+}
+
+.office-table .mono {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 13px;
+}
+
+/* Бейдж плейсхолдера в таблице */
+.ph-badge {
+    display: inline-block;
+    background: var(--color-placeholder-bg);
+    color: var(--color-placeholder-text);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid #86efac;
+}
+
+/* --------------------------------------------------------------------------
+   13. Журнал аудита
+   -------------------------------------------------------------------------- */
+.audit-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
 .audit-entry {
-    background: var(--bg-2);
-    padding: 12px;
-    border-radius: 8px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-light);
+    border-radius: 6px;
+    padding: 12px 16px;
+    transition: background 0.15s ease;
+}
+
+.audit-entry:hover {
+    background: #f9fafb;
+}
+
+.audit-entry-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.audit-entry-text {
     font-size: 14px;
+    color: var(--color-text);
+    margin: 0;
 }
 
-.audit-entry strong {
-    color: var(--accent);
-}
-
-.hint {
-    color: var(--mute);
-    font-size: 13px;
-    margin-top: 4px;
-}
-
-/* Визуализация результата для юристов (не-программистов) */
-h3 {
-    margin: 24px 0 10px;
-    font-size: 16px;
-    color: var(--ink);
-}
-
-h4 {
-    margin: 0 0 8px;
-    font-size: 14px;
-    color: var(--ink-dim);
+.audit-entry-text strong {
     font-weight: 600;
 }
 
-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 14px;
+.audit-entry-text .username {
+    color: var(--color-text);
 }
 
-th, td {
-    text-align: left;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--line);
+.audit-entry-text .filename {
+    color: var(--color-primary);
 }
 
-th {
-    color: var(--ink-dim);
-    font-weight: 600;
+.audit-entry-meta {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    margin: 4px 0 0 0;
 }
 
-.ph {
-    background: rgba(74, 222, 128, 0.15);
-    color: var(--accent);
-    border-radius: 4px;
-    padding: 1px 6px;
-    font-family: monospace;
-}
-
-.download-link {
+/* Статусы в журнале */
+.status-badge {
     display: inline-block;
-    margin-top: 12px;
-    color: var(--accent);
-    font-weight: 600;
-    text-decoration: none;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
 }
 
-.download-link:hover {
-    text-decoration: underline;
+.status-badge.success {
+    background: var(--color-placeholder-bg);
+    color: var(--color-placeholder-text);
+    border: 1px solid #86efac;
 }
 
-.preview-cols {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
+.status-badge.failure {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    border: 1px solid #fca5a5;
 }
 
-.preview-cols pre {
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px;
-    white-space: pre-wrap;
-    word-break: break-word;
+/* --------------------------------------------------------------------------
+   14. Формы (вход, настройки)
+   -------------------------------------------------------------------------- */
+.office-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.office-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.office-form-label {
     font-size: 13px;
-    line-height: 1.5;
-    max-height: 360px;
-    overflow: auto;
-    font-family: inherit;
+    font-weight: 500;
+    color: var(--color-text);
 }
 
-.mark-before {
-    background: rgba(251, 113, 133, 0.22);
-    border-radius: 3px;
+.office-form-input {
+    padding: 8px 12px;
+    font-size: 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: white;
+    color: var(--color-text);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.mark-after {
-    background: rgba(74, 222, 128, 0.22);
-    border-radius: 3px;
+.office-form-input:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.1);
 }
 
-@media (max-width: 720px) {
-    .preview-cols {
-        grid-template-columns: 1fr;
+.office-form-input::placeholder {
+    color: var(--color-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   15. Сообщения (статусы, ошибки, предупреждения)
+   -------------------------------------------------------------------------- */
+.message {
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 14px;
+    border: 1px solid transparent;
+    margin-bottom: 12px;
+}
+
+.message.success {
+    background: var(--color-placeholder-bg);
+    color: var(--color-placeholder-text);
+    border-color: #86efac;
+}
+
+.message.error {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    border-color: #fca5a5;
+}
+
+.message.warning {
+    background: var(--color-warning-bg);
+    color: #92400e;
+    border-color: #fcd34d;
+}
+
+.message.info {
+    background: var(--color-info-bg);
+    color: #1e40af;
+    border-color: #93c5fd;
+}
+
+/* --------------------------------------------------------------------------
+   16. Диалог скан-PDF
+   -------------------------------------------------------------------------- */
+.scan-dialog {
+    background: var(--color-warning-bg);
+    border: 1px solid #fcd34d;
+    border-radius: 6px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.scan-dialog h3 {
+    margin: 0 0 8px 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: #92400e;
+}
+
+.scan-dialog p {
+    margin: 0 0 12px 0;
+    font-size: 14px;
+    color: #78350f;
+}
+
+.scan-dialog h4 {
+    margin: 12px 0 8px 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #78350f;
+}
+
+.scan-dialog ul {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14px;
+    color: #78350f;
+}
+
+.scan-dialog li {
+    margin: 4px 0;
+}
+
+.scan-dialog li strong {
+    color: var(--color-primary);
+}
+
+.scan-dialog .note {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(252, 211, 77, 0.5);
+    font-size: 12px;
+    color: #92400e;
+    font-style: italic;
+}
+
+/* --------------------------------------------------------------------------
+   17. Утилиты
+   -------------------------------------------------------------------------- */
+.hidden {
+    display: none !important;
+}
+
+.text-mono {
+    font-family: 'Consolas', 'Courier New', monospace;
+}
+
+.text-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   18. Адаптивность (мобильные устройства)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+    .office-sidebar {
+        width: 240px;
     }
+}
+
+@media (max-width: 768px) {
+    .office-sidebar {
+        display: none;
+    }
+
+    .preview-container {
+        flex-direction: column;
+        height: auto;
+    }
+
+    .preview-panel + .preview-panel {
+        border-left: none;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .preview-panel {
+        height: 200px;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   19. Анимации
+   -------------------------------------------------------------------------- */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in {
+    animation: fadeIn 0.2s ease;
+}
+
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--color-border);
+    border-top-color: var(--color-primary);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+/* --------------------------------------------------------------------------
+   20. Печать
+   -------------------------------------------------------------------------- */
+@media print {
+    .office-sidebar,
+    .office-header,
+    .office-tabs,
+    .office-btn {
+        display: none !important;
+    }
+
+    .preview-container {
+        height: auto;
+        border: none;
+    }
+
+    .preview-panel-content {
+        overflow: visible;
+    }
+}
+
+/* ==========================================================================
+   Интерактивные панели (resizable + fullscreen)
+   ========================================================================== */
+
+/* Разделитель между панелями */
+.resize-divider {
+    width: 8px;
+    background: #e5e7eb;
+    cursor: col-resize;
+    transition: background 0.15s ease;
+    flex-shrink: 0;
+}
+
+.resize-divider:hover {
+    background: #16a34a;
+}
+
+.resize-divider:active {
+    background: #15803d;
+}
+
+/* Fullscreen модальное окно */
+#fullscreen-modal {
+    backdrop-filter: blur(4px);
+}
+
+#fullscreen-content {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    line-height: 1.6;
+    font-size: 14px;
+}
+
+/* Подсветка при клике на запись в таблице */
+.highlight-flash {
+    animation: flashHighlight 3s ease;
+}
+
+@keyframes flashHighlight {
+    0% { background-color: #fde047; }
+    100% { background-color: transparent; }
+}
+
+/* Строки таблицы маппинга */
+.mapping-row {
+    transition: background 0.15s ease;
+}
+
+.mapping-row:hover {
+    background: #f0fdf4 !important;
+}
+
+.mapping-row:active {
+    background: #dcfce7 !important;
+}
+
+/* Улучшенная подсветка секретов */
+.secret-highlight {
+    background: #fee2e2;
+    color: #991b1b;
+    padding: 1px 3px;
+    border-radius: 3px;
+    font-weight: 500;
+    border-bottom: 2px solid #fca5a5;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.secret-highlight:hover {
+    background: #fecaca;
+    transform: scale(1.02);
+}
+
+/* Улучшенная подсветка плейсхолдеров */
+.placeholder-highlight {
+    background: #dcfce7;
+    color: #166534;
+    padding: 1px 3px;
+    border-radius: 3px;
+    font-weight: 600;
+    font-family: 'Consolas', 'Courier New', monospace;
+    border-bottom: 2px solid #86efac;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.placeholder-highlight:hover {
+    background: #bbf7d0;
+    transform: scale(1.02);
+}
+
+/* Маркер для подсветки при клике */
+mark {
+    background: #fde047;
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-weight: 600;
 }

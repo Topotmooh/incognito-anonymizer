@@ -1,26 +1,35 @@
-"""Аутентификация: HMAC-токены; секреты только из окружения (продакшен, 5d.2)."""
+"""Аутентификация: HMAC-токены; секреты читаются из env в момент вызова.
+
+auth.py сам загружает .env.server при импорте, чтобы работать корректно
+как при запуске через uvicorn (main.py), так и при прямом импорте (тесты).
+"""
 
 from __future__ import annotations
 
 import hashlib
 import hmac
 import os
+import pathlib
 import time
 from typing import Optional
 
-_DEV_SECRET = "dev-only-insecure-secret"
+from dotenv import load_dotenv
+
+# Загружаем .env.server при импорте модуля (файл лежит в корне проекта)
+load_dotenv(pathlib.Path(__file__).parent.parent / ".env.server")
+
 _DEV_PASSWORD_HASH = hashlib.sha256("admin123".encode()).hexdigest()
-
-if not os.getenv("SECRET_KEY"):
-    print("⚠️  SECRET_KEY не задан: использую dev-значение (недопустимо в проде!)")
-
-
-def _secret() -> str:
-    return os.getenv("SECRET_KEY") or _DEV_SECRET
+_DEV_SECRET = "dev-only-insecure-secret"
 
 
 def _admin_hash() -> str:
+    """Читает ADMIN_PASSWORD_HASH из env в момент вызова."""
     return os.getenv("ADMIN_PASSWORD_HASH") or _DEV_PASSWORD_HASH
+
+
+def _secret() -> str:
+    """Читает SECRET_KEY из env в момент вызова."""
+    return os.getenv("SECRET_KEY") or _DEV_SECRET
 
 
 def authenticate_user(username: str, password: str) -> Optional[str]:

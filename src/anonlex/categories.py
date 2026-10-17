@@ -16,7 +16,7 @@ class Priority(IntEnum):
     """Приоритет категории при разрешении пересечений сущностей."""
 
     TEXTUAL = 10    # эвристики: PERSON, COMPANY, ADDRESS
-    LABELED = 20    # требуют контекстного лейбла: SWIFT, IBAN, TAXID
+    LABELED = 20    # требуют контекстного лейбла: SWIFT, IBAN, TAXID, CONTRACT
     CHECKSUM = 30   # строгие контрольные суммы: INN, BIK, IBAN...
     MANUAL = 40     # добавлено пользователем вручную — выше всех
 
@@ -31,8 +31,8 @@ class Category:
     placeholder_prefix: str
     default_on: bool
     priority: Priority
-    zero_tolerance: bool = False   # пропуск недопустим (Recall = 100%)
-    needs_label: bool = False      # срабатывает только рядом с лейблом
+    zero_tolerance: bool = False    # пропуск недопустим (Recall = 100%)
+    needs_label: bool = False       # срабатывает только рядом с лейблом
 
 
 CATALOG: Tuple[Category, ...] = (

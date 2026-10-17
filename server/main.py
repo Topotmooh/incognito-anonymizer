@@ -3,15 +3,21 @@
 Спринты 5b + 5c + 5e + 5d (продакшен):
 - единые коды ошибок API (ТЗ UC-4) и аудит неудачных попыток;
 - /healthz для Docker healthcheck и мониторинга;
-- секреты только из env: SECRET_KEY, ADMIN_PASSWORD_HASH, AUDIT_DB_PATH.
+- секреты только из env: SECRET_KEY, ADMIN_PASSWORD_HASH, AUDIT_DB_PATH;
+- превью «после» ВСЕГДА генерируется через маппинг (надёжнее, чем извлечение из результата);
+- автоматический logout при 401 на фронтенде.
 """
 
 from __future__ import annotations
 
-import hashlib
-import io
+# ВАЖНО: load_dotenv() вызывается ДО всех импортов, использующих env-переменные
 import os
 import pathlib
+from dotenv import load_dotenv
+load_dotenv(pathlib.Path(__file__).parent.parent / ".env.server")
+
+import hashlib
+import io
 import re
 import time
 import traceback
@@ -48,20 +54,32 @@ PREVIEW_LIMIT = 100000
 MAX_SIZE = 20 * 1024 * 1024
 
 
-def _text_preview(data: bytes, is_pdf: bool) -> str:
-    """Склеивает видимый текст документа для превью «До / После»."""
+def _text_preview_from_doc(data: bytes, is_pdf: bool) -> str:
+    """Извлекает видимый текст из исходного документа."""
     try:
         if is_pdf:
             import fitz
-
             with fitz.open(stream=data, filetype="pdf") as doc:
-                return "\n".join(p.get_text() for p in doc)[:PREVIEW_LIMIT]
+                text = "\n".join(p.get_text() for p in doc)
+                if not text.strip():
+                    return ""  # PDF без текстового слоя (скан)
+                return text[:PREVIEW_LIMIT]
         from anonlex.parser import iter_paragraphs, read_part
-
         root = read_part(data)
         return "\n".join(p.virtual_text for p in iter_paragraphs(root))[:PREVIEW_LIMIT]
     except Exception:
         return ""
+
+
+def _apply_mapping_to_text(text: str, mapping_entities: list[dict]) -> str:
+    """Применяет маппинг к тексту для генерации превью «после»."""
+    result = text
+    for e in mapping_entities:
+        needle = e["original_value"]
+        if not needle:
+            continue
+        result = result.replace(needle, e["placeholder"])
+    return result
 
 
 def _fail(username: str, filename: str, sha: str, code: str, status_code: int) -> HTTPException:
@@ -138,7 +156,7 @@ async def anonymize(
     )
 
     is_pdf = lower_name.endswith(".pdf")
-    ext = "pdf" if is_pdf else "docx"  # .doc отдаём как .docx (честное ограничение)
+    ext = "pdf" if is_pdf else "docx"
     base_name = file.filename.rsplit(".", 1)[0]
     safe_filename = f"incognito_{base_name}.{ext}"
     result_id = uuid.uuid4().hex
@@ -152,20 +170,28 @@ async def anonymize(
         ),
     }
 
+    mapping_list = [
+        {
+            "category": e.category,
+            "original_value": e.original_value,
+            "placeholder": e.placeholder,
+            "occurrences": e.occurrences,
+        }
+        for e in result.mapping.entities
+    ]
+
+    # Превью «до» извлекаем из исходного файла
+    preview_before = _text_preview_from_doc(content, is_pdf)
+    
+    # Превью «после» ВСЕГДА генерируем через маппинг (надёжнее, чем извлечение из результата)
+    preview_after = _apply_mapping_to_text(preview_before, mapping_list)
+
     return {
         "result_id": result_id,
         "replacements": result.spans,
-        "mapping": [
-            {
-                "category": e.category,
-                "original_value": e.original_value,
-                "placeholder": e.placeholder,
-                "occurrences": e.occurrences,
-            }
-            for e in result.mapping.entities
-        ],
-        "preview_before": _text_preview(content, is_pdf),
-        "preview_after": _text_preview(result.docx, is_pdf),
+        "mapping": mapping_list,
+        "preview_before": preview_before,
+        "preview_after": preview_after,
     }
 
 
