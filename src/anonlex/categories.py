@@ -70,3 +70,34 @@ def by_code(code: str) -> Category:
 def default_enabled() -> Tuple[Category, ...]:
     """Категории, включённые по умолчанию."""
     return tuple(c for c in CATALOG if c.default_on)
+
+# --------------------------------------------------------------------------
+# Цветовая схема категорий (спринт 6, FR-23)
+# --------------------------------------------------------------------------
+
+CATEGORY_COLORS: Dict[str, str] = {
+    "INN": "#dc2626",        # красный (критично)
+    "OGRN": "#dc2626",
+    "BIK": "#dc2626",
+    "ACCOUNT": "#dc2626",
+    "PASSPORT": "#dc2626",
+    "KPP": "#ea580c",        # оранжевый
+    "PERSON": "#2563eb",     # синий (люди)
+    "COMPANY": "#16a34a",    # зелёный (организации)
+    "EMAIL": "#9333ea",      # фиолетовый
+    "PHONE": "#ea580c",      # оранжевый
+    "URL": "#64748b",        # серый
+    "ADDRESS": "#0891b2",    # бирюзовый
+    "AMOUNT": "#ca8a04",     # жёлтый
+    "CONTRACT": "#7c3aed",   # фиолетовый
+    "SWIFT": "#059669",      # изумрудный
+    "IBAN": "#059669",
+    "TAXID": "#059669",
+    "SSN": "#059669",
+    "DEFAULT": "#64748b",    # серый по умолчанию
+}
+
+
+def get_color(category: str) -> str:
+    """Возвращает цвет категории (или DEFAULT, если категория неизвестна)."""
+    return CATEGORY_COLORS.get(category, CATEGORY_COLORS["DEFAULT"])
