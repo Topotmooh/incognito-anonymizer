@@ -1,14 +1,130 @@
-@"
-__pycache__/
-*.pyc
-.venv/
-.pytest_cache/
-*.egg-info/
+# вставьте сюда# ============================================================
+# AnonLex — .gitignore
+# Приоритет: не допустить утечки клиентских данных и ПДн
+# ============================================================
+
+# --- Секреты и ключи -----------------------------------------
 .env
 .env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+token*.txt
+
+# --- Клиентские документы (никогда в репозиторий) ------------
+samples/
+clients/
+inbox/
+outbox/
+uploads/
+output/
 *.docx
 *.doc
 *.pdf
 *.xlsx
-samples/
-"@ | Set-Content .gitignore -Encoding UTF8
+*.xls
+*.rtf
+*.odt
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+
+# --- Маппинг и акты: содержат original_value = исходные ПДн --
+*.mapping.json
+mapping_*.json
+*_mapping.json
+act_*.json
+act_*.html
+*.deanon.json
+vault.json
+server/vault.json
+server/cases.json
+server/org_dict.json
+
+# --- Корпус и эталонная разметка -----------------------------
+benchmark/corpus/
+benchmark/results/
+corpus/
+ground_truth.json
+quality_report.json
+*.gold.json
+
+# --- Артефакты отладки ---------------------------------------
+test_results.txt
+test_failures.txt
+final_results.txt
+failures.txt
+pdf_dump.txt
+*_dump.txt
+*.log
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Временные скрипты-заплатки ------------------------------
+do_fix.py
+fix_*.py
+scratch/
+tmp/
+*.bak
+*.orig
+*.rej
+
+# --- Python --------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+wheels/
+*.egg-info/
+*.egg
+.installed.cfg
+MANIFEST
+pip-wheel-metadata/
+
+# --- Виртуальные окружения -----------------------------------
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# --- Инструменты ---------------------------------------------
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.ipynb_checkpoints/
+
+# --- IDE и ОС ------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- PyInstaller / упаковка ----------------------------------
+*.spec.bak
+*.manifest.bak
+release/ содержимое .gitignore выше

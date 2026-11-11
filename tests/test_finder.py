@@ -83,7 +83,7 @@ def test_passport_found_without_label() -> None:
 
 
 def test_passport_10_digits_without_separator() -> None:
-    """10 цифр подряд без разделителя — это паспорт (паттерн \b\d{4}[\s\-]?\d{6}\b)."""
+    r"""10 цифр подряд без разделителя — это паспорт (паттерн \b\d{4}[\s\-]?\d{6}\b)."""
     spans = find_spans("Паспорт 1234567890", ENABLED)
     # Паттерн допускает отсутствие разделителя
     assert any(s.category == "PASSPORT" for s in spans)
@@ -110,7 +110,7 @@ def test_phone_found() -> None:
 
 
 def test_phone_not_inside_long_numbers() -> None:
-    """Телефон не должен матчиться внутри длинных чисел (счетов).
+    r"""Телефон не должен матчиться внутри длинных чисел (счетов).
 
     Паттерн использует lookbehind/lookahead (?<!\d)...(?!\d).
     """
