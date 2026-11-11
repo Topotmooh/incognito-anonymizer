@@ -1,26 +1,16 @@
-"""Сквозной пайплайн анонимизации: файл → файл + маппинг."""
-
+"""Основной пайплайн анонимизации документов."""
 from __future__ import annotations
 
 import hashlib
-import io
 import re
-import zipfile
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
-from anonlex import __version__
 from anonlex.categories import by_code, default_enabled, get_color
-from anonlex.finder import Span, find_spans
-from anonlex.knowledge import (
-    extract_entities,
-    extract_entities_full_text,
-    find_requisites_block,
-    forms_of,
-)
+from anonlex.finder import find_spans
 from anonlex.mapping import Mapping, MappingEntity
 from anonlex.parser import (
+    MAIN_PART,
     Edit,
     apply_edits,
     iter_paragraphs,
@@ -29,16 +19,9 @@ from anonlex.parser import (
     serialize_part,
 )
 
-W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-_DELTEXT = f"{{{W_NS}}}delText"
-_AUTHOR = f"{{{W_NS}}}author"
-
-MAIN_PART = "word/document.xml"
-CORE_PROPS = "docProps/core.xml"
-APP_PROPS = "docProps/app.xml"
-_METADATA_FIELDS = ("dc:creator", "cp:lastModifiedBy")
-_KNOWLEDGE_CATEGORIES = frozenset({"PERSON", "COMPANY"})
-_PROCESS_PARTS = re.compile(r"^word/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$")
+_VALID_MODES = ("placeholder", "mask", "black_blocks")
+_BL = r"(?<![А-Яа-яЁёA-Za-z0-9_])"
+_BR = r"(?![А-Яа-яЁёA-Za-z0-9_])"
 
 
 @dataclass
@@ -46,184 +29,210 @@ class AnonymizeResult:
     docx: bytes
     mapping: Mapping
     spans: int
+    preview: str = ""
+    page_image: str = ""
 
 
-def _resolve(spans: List[Span]) -> List[Span]:
-    ordered = sorted(spans, key=lambda s: (s.start, -(s.end - s.start)))
-    kept: List[Span] = []
+def _bounded_find(text: str, form: str):
+    if not form or len(form) < 3:
+        return
+    pat = re.compile(_BL + re.escape(form) + _BR)
+    for m in pat.finditer(text):
+        yield m.start(), m.end()
+
+
+def _resolve_overlaps(spans: List[Tuple[int, int, str, str]]):
+    ordered = sorted(spans, key=lambda s: (s[0], -(s[1] - s[0])))
+    kept: List[Tuple[int, int, str, str]] = []
     last_end = -1
-    for span in ordered:
-        if span.start >= last_end:
-            kept.append(span)
-            last_end = span.end
+    for s in ordered:
+        if s[0] >= last_end:
+            kept.append(s)
+            last_end = s[1]
     return kept
 
 
-def _placeholder_for(registry: Dict[Tuple[str, str], List], category: str, key: str) -> Tuple[str, str]:
-    token = (category, key)
-    if token not in registry:
-        index = sum(1 for cat, _ in registry if cat == category) + 1
-        placeholder = f"[{by_code(category).placeholder_prefix}_{index}]"
-        registry[token] = [placeholder, key, 0]
-    return token
+def _person_key(value: str) -> str:
+    try:
+        from anonlex.knowledge import normalize_person
+        return normalize_person(value)
+    except Exception:
+        return " ".join(value.lower().split())
 
 
-def _strip_deltext(root: ET.Element) -> None:
-    for parent in root.iter():
-        for child in list(parent):
-            if child.tag == _DELTEXT:
-                parent.remove(child)
-
-
-def _anonymize_authors(root: ET.Element) -> None:
-    for el in root.iter():
-        if _AUTHOR in el.attrib:
-            el.set(_AUTHOR, "Anonymized")
-
-
-def _anonymize_alttext(
-    root: ET.Element,
-    enabled_set: Set[str],
-    registry: Dict[Tuple[str, str], List],
-) -> int:
-    replaced = 0
-    for el in root.iter():
-        descr = el.get("descr")
-        if not descr:
+def _ensure_entity(mapping: Mapping, counters: dict, category: str, value: str) -> MappingEntity:
+    for e in mapping.entities:
+        if e.category != category:
             continue
-        spans = _resolve(list(find_spans(descr, enabled_set)))
-        if not spans:
+        if e.original_value == value:
+            return e
+        if category == "PERSON" and _person_key(e.original_value) == _person_key(value):
+            return e
+    counters[category] = counters.get(category, 0) + 1
+    cat = by_code(category)
+    ent = MappingEntity(
+        category=category,
+        original_value=value,
+        placeholder=f"[{cat.placeholder_prefix}_{counters[category]}]",
+        occurrences=1,
+        color=get_color(category),
+    )
+    mapping.add(ent)
+    return ent
+
+
+def _org_spans(full_text: str, enabled: Set[str]):
+    out = []
+    try:
+        from anonlex import org_dict as _org
+    except Exception:
+        return out
+    for fn_name in ("find_spans", "find_in_text", "search"):
+        fn = getattr(_org, fn_name, None)
+        if not callable(fn):
             continue
-        new_text = descr
-        for span in sorted(spans, key=lambda s: s.start, reverse=True):
-            key = span.value.casefold()
-            token = _placeholder_for(registry, span.category, key)
-            registry[token][2] += 1
-            new_text = new_text[: span.start] + registry[token][0] + new_text[span.end :]
-            replaced += 1
-        el.set("descr", new_text)
-    return replaced
+        try:
+            items = fn(full_text, enabled_categories=enabled)
+        except TypeError:
+            try:
+                items = fn(full_text, enabled)
+            except Exception:
+                continue
+        except Exception:
+            continue
+        for it in items:
+            cat = getattr(it, "category", None)
+            val = getattr(it, "value", None) or getattr(it, "text", None)
+            st = getattr(it, "start", None)
+            en = getattr(it, "end", None)
+            if cat and val and st is not None and en is not None:
+                out.append((int(st), int(en), cat, val))
+            elif cat and val:
+                for a, b in _bounded_find(full_text, val):
+                    out.append((a, b, cat, val))
+        break
+    return out
 
 
-def anonymize_docx(data: bytes, enabled: Optional[Set[str]] = None) -> AnonymizeResult:
-    enabled_set = (
-        set(enabled) if enabled is not None else {c.code for c in default_enabled()}
+def anonymize_docx(
+    docx_bytes: bytes,
+    enabled: Optional[Set[str]] = None,
+    redaction_mode: str = "placeholder",
+) -> AnonymizeResult:
+    if redaction_mode not in _VALID_MODES:
+        raise ValueError(f"Неизвестный режим redaction: {redaction_mode}")
+    if enabled is None:
+        enabled = default_enabled()
+    enabled = set(enabled)
+
+    from anonlex.docx_hardening import harden_docx
+
+    doc_hash = hashlib.sha256(docx_bytes).hexdigest()
+    mapping = Mapping(file_sha256=doc_hash, engine_version="1.0.0")
+
+    root = read_part(docx_bytes)
+    paragraphs = iter_paragraphs(root)
+    full_text = "\n".join(p.virtual_text for p in paragraphs)
+
+    # Пустой документ — чистим только метаданные/скрытые части
+    if not full_text or not full_text.strip():
+        cleaned = harden_docx(docx_bytes, mapping, enabled, redaction_mode)
+        return AnonymizeResult(docx=cleaned, mapping=mapping, spans=0, preview="")
+
+    raw: List[Tuple[int, int, str, str]] = []
+    for s in find_spans(full_text, enabled_categories=enabled):
+        raw.append((s.start, s.end, s.category, s.value))
+
+    try:
+        from anonlex.knowledge import extract_entities_full_text, forms_of
+        for ent in extract_entities_full_text(full_text):
+            if ent.category not in enabled:
+                continue
+            for form in forms_of(ent):
+                for a, b in _bounded_find(full_text, form):
+                    raw.append((a, b, ent.category, ent.value))
+    except Exception:
+        pass
+
+    raw.extend(_org_spans(full_text, enabled))
+    spans = _resolve_overlaps(raw)
+
+    counters: dict = {}
+    lookup: dict = {}
+    for (_st, _en, cat, val) in spans:
+        lookup[(cat, val)] = _ensure_entity(mapping, counters, cat, val)
+
+    for ent in mapping.entities:
+        ent.occurrences = sum(
+            1 for (_a, _b, c, v) in spans if (c, v) == (ent.category, ent.original_value)
+        ) or 1
+
+    if not spans:
+        cleaned = harden_docx(docx_bytes, mapping, enabled, redaction_mode)
+        return AnonymizeResult(docx=cleaned, mapping=mapping, spans=0, preview=full_text)
+
+    offsets = []
+    cur = 0
+    for p in paragraphs:
+        offsets.append((cur, cur + len(p.virtual_text)))
+        cur += len(p.virtual_text) + 1
+
+    total = 0
+    for idx, paragraph in enumerate(paragraphs):
+        p_start, p_end = offsets[idx]
+        edits = []
+        for (st, en, cat, val) in spans:
+            if st >= p_start and en <= p_end:
+                ent = lookup.get((cat, val))
+                if redaction_mode == "placeholder":
+                    repl = ent.placeholder if ent else f"[{cat}_?]"
+                else:
+                    repl = "█" * (en - st)
+                edits.append(Edit(start=st - p_start, end=en - p_start, new_text=repl))
+                total += 1
+        if edits:
+            apply_edits(paragraph, edits)
+
+    result_bytes = rebuild_zip(docx_bytes, {MAIN_PART: serialize_part(root)})
+    result_bytes = harden_docx(result_bytes, mapping, enabled, redaction_mode)
+
+    preview = full_text
+    for ent in sorted(mapping.entities, key=lambda e: -len(e.original_value)):
+        preview = preview.replace(ent.original_value, ent.placeholder)
+
+    return AnonymizeResult(
+        docx=result_bytes,
+        mapping=mapping,
+        spans=total,
+        preview=preview,
     )
 
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        names = zf.namelist()
-        part_names = [n for n in names if _PROCESS_PARTS.match(n)]
-        roots: Dict[str, ET.Element] = {n: ET.fromstring(zf.read(n)) for n in part_names}
-        if MAIN_PART not in roots:
-            roots[MAIN_PART] = read_part(data)
 
-    for root in roots.values():
-        _strip_deltext(root)
-        _anonymize_authors(root)
-
-    main_paragraphs = iter_paragraphs(roots[MAIN_PART])
-    main_texts = [p.virtual_text for p in main_paragraphs]
-    start, end = find_requisites_block(main_texts)
-    
-    knowledge = extract_entities(main_texts[start:end])
-    
-    full_text = "\n".join(main_texts)
-    full_text_entities = extract_entities_full_text(full_text)
-    
-    seen_keys = {(e.category, e.key) for e in knowledge}
-    for entity in full_text_entities:
-        if (entity.category, entity.key) not in seen_keys:
-            knowledge.append(entity)
-            seen_keys.add((entity.category, entity.key))
-
-    lookup: Dict[Tuple[str, str], str] = {}
-    for entity in knowledge:
-        for form in forms_of(entity):
-            lookup[(entity.category, form.casefold())] = entity.key
-
-    registry: Dict[Tuple[str, str], List] = {}
-    total_spans = 0
-
-    for root in roots.values():
-        for paragraph in iter_paragraphs(root):
-            text = paragraph.virtual_text
-            spans = list(find_spans(text, enabled_set))
-            
-            for entity in knowledge:
-                if entity.category not in enabled_set:
-                    continue
-                for form in forms_of(entity):
-                    pattern = r"(?<!\w)" + re.escape(form) + r"(?!\w)"
-                    for match in re.finditer(pattern, text, re.IGNORECASE):
-                        spans.append(Span(match.start(), match.end(), entity.category, match.group(0)))
-            
-            spans = _resolve(spans)
-            if not spans:
-                continue
-
-            edits: List[Edit] = []
-            for span in spans:
-                if span.category in _KNOWLEDGE_CATEGORIES:
-                    key = lookup.get((span.category, span.value.casefold()), span.value.casefold())
-                else:
-                    key = span.value.casefold()
-                
-                token = _placeholder_for(registry, span.category, key)
-                
-                if registry[token][1] == key:
-                    registry[token][1] = span.value
-                    
-                registry[token][2] += 1
-                edits.append(Edit(span.start, span.end, registry[token][0]))
-
-            apply_edits(paragraph, edits)
-            total_spans += len(edits)
-
-        total_spans += _anonymize_alttext(root, enabled_set, registry)
-
-    mapping = Mapping(file_sha256=hashlib.sha256(data).hexdigest(), engine_version=__version__)
-    for (category, _key), (placeholder, canonical, occurrences) in registry.items():
-        mapping.add(MappingEntity(
-            category=category,
-            original_value=canonical,
-            placeholder=placeholder,
-            occurrences=occurrences,
-            color=get_color(category),
-        ))
-
-    replaced = {part: serialize_part(root) for part, root in roots.items()}
-
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        if CORE_PROPS in zf.namelist():
-            raw = zf.read(CORE_PROPS).decode("utf-8")
-            for field in _METADATA_FIELDS:
-                raw = re.sub(rf"<{field}>.*?</{field}>", f"<{field}>Anonymized</{field}>", raw, flags=re.S)
-            replaced[CORE_PROPS] = raw.encode("utf-8")
-        if APP_PROPS in zf.namelist():
-            raw = zf.read(APP_PROPS).decode("utf-8")
-            raw = re.sub(r"<Company>.*?</Company>", "<Company>Anonymized</Company>", raw, flags=re.S)
-            replaced[APP_PROPS] = raw.encode("utf-8")
-
-    return AnonymizeResult(rebuild_zip(data, replaced), mapping, total_spans)
-
-
-def anonymize_file(data: bytes, filename: str = "document.docx") -> AnonymizeResult:
-    """Анонимизирует файл (.docx, .doc или .pdf)."""
+def anonymize_file(
+    content: bytes,
+    filename: str,
+    enabled: Optional[Set[str]] = None,
+    redaction_mode: str = "placeholder",
+) -> AnonymizeResult:
     lower = filename.lower()
-    if lower.endswith(".pdf"):
-        try:
-            from anonlex.pdf_anonymizer import anonymize_pdf
-            # anonymize_pdf возвращает 3 значения: (data, mapping, spans)
-            pdf_bytes, mapping, spans = anonymize_pdf(data)
-            return AnonymizeResult(pdf_bytes, mapping, spans)
-        except ValueError as e:
-            raise ValueError(str(e))
-        except Exception as e:
-            print(f"❌ Ошибка обработки PDF: {e}")
-            import traceback
-            traceback.print_exc()
-            raise RuntimeError(f"Не удалось обработать PDF: {e}")
+
+    if lower.endswith(".docx"):
+        return anonymize_docx(content, enabled=enabled, redaction_mode=redaction_mode)
+
     if lower.endswith(".doc"):
         from anonlex.doc_converter import doc_to_docx
-        data = doc_to_docx(data)
-    return anonymize_docx(data)
+        return anonymize_docx(
+            doc_to_docx(content), enabled=enabled, redaction_mode=redaction_mode
+        )
+
+    if lower.endswith(".pdf"):
+        from anonlex.pdf_anonymizer import anonymize_pdf
+        out, m, sp, prev, img = anonymize_pdf(content, enabled=enabled)
+        return AnonymizeResult(docx=out, mapping=m, spans=sp, preview=prev, page_image=img)
+
+    if lower.endswith(".xlsx"):
+        from anonlex.xlsx_anonymizer import anonymize_xlsx
+        r = anonymize_xlsx(content, enabled=enabled)
+        return AnonymizeResult(docx=r.docx, mapping=r.mapping, spans=r.spans, preview=r.preview)
+
+    raise ValueError(f"Неподдерживаемый формат: {filename}")

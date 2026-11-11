@@ -1,232 +1,412 @@
-"""Поиск сущностей в тексте по регулярным выражениям и валидаторам.
+"""Поиск ПДн в тексте: регулярные выражения + валидаторы контрольных сумм.
 
-Поддерживает категории из categories.py с учётом флагов:
-- zero_tolerance: категории с контрольными суммами (INN, OGRN, BIK, ACCOUNT, PASSPORT)
-- needs_label: категории, требующие контекстного лейбла (SWIFT, IBAN, TAXID, CONTRACT)
-
-В конце find_spans() выполняется разрешение пересечений:
-если спаны пересекаются, оставляем тот, что начался раньше;
-при равном начале — более длинный.
+Границы:
+  числовые  — (?<!\\d) ... (?!\\d)   ловит "ИНН7707083893", не ловит внутри длинных чисел
+  текстовые — (?<![А-Яа-яA-Za-z0-9_]) ... корректно для кириллицы
 """
-
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import List, Set
+from typing import List, Optional, Set
+
+DL = r"(?<!\d)"
+DR = r"(?!\d)"
+WL = r"(?<![А-Яа-яЁёA-Za-z0-9_])"
+WR = r"(?![А-Яа-яЁёA-Za-z0-9_])"
 
 
 @dataclass
 class Span:
-    """Найденная сущность: позиция, категория, значение."""
-
     start: int
     end: int
     category: str
     value: str
+    priority: int = 5
 
 
 # --------------------------------------------------------------------------
-# Регулярные выражения для категорий
+# Валидаторы
 # --------------------------------------------------------------------------
+def _digits(value: str) -> str:
+    return re.sub(r"\D", "", value or "")
 
-_INN_RE = re.compile(r"\b\d{10}\b|\b\d{12}\b")
-_KPP_RE = re.compile(r"\b\d{9}\b")
-_OGRN_RE = re.compile(r"\b\d{13}\b|\b\d{15}\b")
-_BIK_RE = re.compile(r"\b04\d{7}\b")
-_ACCOUNT_RE = re.compile(r"\b\d{20}\b")
-_PASSPORT_RE = re.compile(r"\b\d{4}[\s\-]?\d{6}\b")
-_SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
-_TAXID_RE = re.compile(r"\b[A-Z]{2}\d{9}\b")
-_SWIFT_RE = re.compile(r"\b[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b")
-_IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{4}\d{7}(?:[A-Z0-9]?){0,16}\b")
-_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")
-_PHONE_RE = re.compile(r"(?<!\d)(?:\+7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d)")
-_URL_RE = re.compile(r"https?://[^\s<>\"{}|\\^`\[\]]+")
-
-# ADDRESS: адреса в различных форматах (включается вручную)
-_ADDRESS_RE = re.compile(
-    r"(?:г\.\s*[А-ЯЁ][а-яё]+(?:\s+[А-ЯЁа-яё]+)?)"
-    r"(?:\s*,\s*(?:улица|ул\.|проспект|пр\.|переулок|пер\.|площадь|пл\.|набережная|наб\.)\s*[А-ЯЁа-яё\-]+(?:\s+[А-ЯЁа-яё\-]+)*)"
-    r"(?:\s*,?\s*(?:дом|д\.|строение|стр\.|корпус|к\.|офис|оф\.|помещение|пом\.|квартира|кв\.)\s*\d+[А-Яа-я]?(?:\s*,?\s*(?:строение|стр\.|корпус|к\.)\s*\d+[А-Яа-я]?)?)"
-    r"|"
-    r"(?:\d{6}\s*,\s*[А-ЯЁа-яё\s]+?(?:область|обл\.|край|республика|респ\.))"
-    r"(?:\s*,\s*(?:городской округ|г\.)\s*[А-ЯЁа-яё]+)"
-    r"(?:\s*,\s*(?:улица|ул\.|проспект|пр\.|переулок|пер\.|площадь|пл\.|набережная|наб\.)\s*[А-ЯЁа-яё\-]+(?:\s+[А-ЯЁа-яё\-]+)*)"
-    r"(?:\s*,?\s*(?:дом|д\.|строение|стр\.|корпус|к\.|офис|оф\.|помещение|пом\.)\s*\d+[А-Яа-я]?(?:\s*,?\s*(?:строение|стр\.|корпус|к\.)\s*\d+[А-Яа-я]?)?)"
-)
-
-# AMOUNT: денежные суммы (включается вручную)
-_AMOUNT_RE = re.compile(
-    r"(?:\d[\d\s]*\d*(?:[.,]\d+)?\s*(?:рублей|руб\.|руб|тысяч|миллионов|копеек|коп\.|коп))"
-    r"|"
-    r"(?:\d[\d\s]*\d*(?:[.,]\d+)?\s*(?:рублей|руб\.|руб)\s*(?:00\s*коп\.?|00\s*коп)?)",
-    re.IGNORECASE,
-)
-
-# Лейблы для категорий needs_label
-_SWIFT_LABELS_RE = re.compile(r"\bSWIFT[:\s]", re.IGNORECASE)
-_IBAN_LABELS_RE = re.compile(r"\bIBAN[:\s]", re.IGNORECASE)
-_TAXID_LABELS_RE = re.compile(r"\b(?:TAX\s*ID|Налоговый\s+ID|ИНН\s+нерезидента)[:\s]", re.IGNORECASE)
-_CONTRACT_LABELS_RE = re.compile(r"\b(?:договор|контракт|соглашение|№\s*договора)[:\s№]", re.IGNORECASE)
-
-
-# --------------------------------------------------------------------------
-# Валидаторы контрольных сумм
-# --------------------------------------------------------------------------
 
 def _validate_inn(value: str) -> bool:
-    """Валидация ИНН (10 или 12 цифр)."""
-    if len(value) == 10:
-        weights = [2, 4, 10, 3, 5, 9, 4, 6, 8]
-        checksum = sum(int(d) * w for d, w in zip(value[:9], weights)) % 11 % 10
-        return checksum == int(value[9])
-    elif len(value) == 12:
-        weights1 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
-        weights2 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]
-        checksum1 = sum(int(d) * w for d, w in zip(value[:10], weights1)) % 11 % 10
-        checksum2 = sum(int(d) * w for d, w in zip(value[:11], weights2)) % 11 % 10
-        return checksum1 == int(value[10]) and checksum2 == int(value[11])
+    d = _digits(value)
+    if len(d) == 10:
+        w = (2, 4, 10, 3, 5, 9, 4, 6, 8)
+        return sum(int(d[i]) * w[i] for i in range(9)) % 11 % 10 == int(d[9])
+    if len(d) == 12:
+        w1 = (7, 2, 4, 10, 3, 5, 9, 4, 6, 8)
+        w2 = (3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8)
+        c1 = sum(int(d[i]) * w1[i] for i in range(10)) % 11 % 10
+        c2 = sum(int(d[i]) * w2[i] for i in range(11)) % 11 % 10
+        return c1 == int(d[10]) and c2 == int(d[11])
     return False
 
 
 def _validate_ogrn(value: str) -> bool:
-    """Валидация ОГРН (13 или 15 цифр)."""
-    if len(value) == 13:
-        return int(value[:12]) % 11 % 10 == int(value[12])
-    elif len(value) == 15:
-        return int(value[:14]) % 13 % 10 == int(value[14])
+    d = _digits(value)
+    if len(d) == 13:
+        return int(d[:12]) % 11 % 10 == int(d[12])
+    if len(d) == 15:
+        return int(d[:14]) % 13 % 10 == int(d[14])
     return False
 
 
 def _validate_bik(value: str) -> bool:
-    """Валидация БИК (9 цифр, начинается с 04)."""
-    return len(value) == 9 and value.startswith("04")
+    d = _digits(value)
+    return len(d) == 9 and d.startswith("04")
 
 
 def _validate_account(value: str) -> bool:
-    """Валидация банковского счёта (20 цифр)."""
-    return len(value) == 20
+    return len(_digits(value)) == 20
 
 
 def _validate_passport(value: str) -> bool:
-    """Валидация паспорта РФ (4+6 цифр)."""
-    digits = value.replace(" ", "").replace("-", "")
-    return len(digits) == 10 and digits.isdigit()
+    d = _digits(value)
+    return len(d) == 10 and d[:4] != "0000" and d[4:] != "000000"
+
+
+def _validate_kpp(value: str) -> bool:
+    c = re.sub(r"\s", "", value or "").upper()
+    return bool(re.fullmatch(r"\d{4}[A-Z0-9]{2}\d{3}", c))
+
+
+def _validate_snils(value: str) -> bool:
+    d = _digits(value)
+    return len(d) == 11 and d[:9] != "000000000"
+
+
+def _validate_iban(value: str) -> bool:
+    c = re.sub(r"[\s-]", "", value or "").upper()
+    return bool(re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}", c))
+
+
+def _validate_swift(value: str) -> bool:
+    c = re.sub(r"\s", "", value or "").upper()
+    return bool(re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", c))
+
+
+def _validate_card(value: str) -> bool:
+    return 13 <= len(_digits(value)) <= 19
+
+
+def _validate_ssn(value: str) -> bool:
+    return bool(re.fullmatch(r"\d{3}-\d{2}-\d{4}", (value or "").strip()))
+
+
+validate_inn = _validate_inn
+validate_ogrn = _validate_ogrn
+validate_bik = _validate_bik
+validate_account = _validate_account
+validate_passport = _validate_passport
+validate_kpp = _validate_kpp
+validate_snils = _validate_snils
+validate_iban = _validate_iban
+validate_swift = _validate_swift
+validate_card = _validate_card
 
 
 # --------------------------------------------------------------------------
-# Основная функция поиска
+# Паттерны
 # --------------------------------------------------------------------------
+_INN_RE = re.compile(DL + r"\d{12}" + DR + r"|" + DL + r"\d{10}" + DR)
+_OGRN_RE = re.compile(DL + r"\d{15}" + DR + r"|" + DL + r"\d{13}" + DR)
+_BIK_RE = re.compile(DL + r"04\d{7}" + DR)
+_ACCOUNT_RE = re.compile(DL + r"\d{20}" + DR)
+_KPP_RE = re.compile(DL + r"\d{4}[A-Z0-9]{2}\d{3}" + DR)
+_SNILS_RE = re.compile(DL + r"\d{3}[-\s]?\d{3}[-\s]?\d{3}[-\s]?\d{2}" + DR)
+_SSN_RE = re.compile(DL + r"\d{3}-\d{2}-\d{4}" + DR)
+_PASSPORT_RE = re.compile(
+    r"(?<!\d)(?:№\s*)?(?:\d{4}[\s-]?\d{6}|\d{2}[\s-]?\d{2}[\s-]?\d{6})(?!\d)"
+)
+_CARD_RE = re.compile(DL + r"(?:\d{4}[\s-]){3}\d{4}" + DR + r"|" + DL + r"\d{13,19}" + DR)
+_EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" + WR
+)
+_PHONE_RE = re.compile(
+    r"(?<!\d)(?:\+7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d)"
+)
+_URL_RE = re.compile(r"https?://[^\s<>\"{}|\\^`\[\]]+")
+_NICKNAME_RE = re.compile(r"(?<![A-Za-z0-9_])@[A-Za-z0-9_]{3,32}(?![A-Za-z0-9_])")
+_IP_RE = re.compile(
+    r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)(?!\d)"
+)
+_MAC_RE = re.compile(WL + r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}" + WR)
+_SWIFT_RE = re.compile(WL + r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?" + WR)
+_IBAN_RE = re.compile(WL + r"[A-Z]{2}\d{2}(?:[A-Z0-9]{4}){2,7}[A-Z0-9]{0,2}" + WR)
+_TAXID_RE = re.compile(WL + r"[A-Z]{2}\d{9}" + WR)
+_CONTRACT_RE = re.compile(WL + r"[A-ZА-ЯЁ0-9][A-ZА-ЯЁ0-9/\-]*\d[A-ZА-ЯЁ0-9/\-]*" + WR)
+_PLATE_RE = re.compile(WL + r"[АВЕКМНОРСТУХ]\d{3}[АВЕКМНОРСТУХ]{2}\d{2,3}" + WR, re.IGNORECASE)
+_VIN_RE = re.compile(WL + r"[A-HJ-NPR-Z0-9]{17}" + WR)
+_PTS_RE = re.compile(DL + r"\d{2}[А-ЯЁ]{2}\d{6}" + DR, re.IGNORECASE)
+_EGRN_RE = re.compile(DL + r"\d{2}:\d{2}:\d{6,7}:\d{1,4}" + DR)
+_POLIS_RE = re.compile(DL + r"\d{16}" + DR)
+_DATE_RE = re.compile(
+    DL + r"(?:\d{2}[./-]\d{2}[./-]\d{2,4}"
+    r"|\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4})" + DR,
+    re.IGNORECASE,
+)
+_AMOUNT_RE = re.compile(
+    r"\d[\d\s]*(?:[.,]\d+)?\s*(?:рублей|руб\.|руб|копеек|коп\.|коп|тысяч|миллионов)",
+    re.IGNORECASE,
+)
+_ADDRESS_RE = re.compile(
+    r"г\.\s*[А-ЯЁ][а-яё]+(?:\s*,\s*(?:ул\.|улица|пр\.|проспект|пер\.|переулок|пл\.|площадь|наб\.)\s*[А-ЯЁа-яё\-]+)"
+    r"(?:\s*,?\s*(?:д\.|дом|стр\.|корп\.|к\.|оф\.|кв\.)\s*\d+[А-Яа-я]?)*",
+    re.IGNORECASE,
+)
 
-def find_spans(text: str, enabled_categories: Set[str]) -> List[Span]:
-    """Находит все сущности в тексте с учётом флагов категорий.
+_L_INN = re.compile(r"инн", re.IGNORECASE)
+_L_PASSPORT = re.compile(r"(?:паспорт|№)", re.IGNORECASE)
+_L_SWIFT = re.compile(r"swift", re.IGNORECASE)
+_L_IBAN = re.compile(r"iban", re.IGNORECASE)
+_L_TAXID = re.compile(r"(?:tax\s*id|налоговый\s+id|инн\s+нерезидента)", re.IGNORECASE)
+_L_CONTRACT = re.compile(r"(?:договор|контракт|соглашение|№)", re.IGNORECASE)
+_L_CORR = re.compile(r"(?:кор(?:р|\.?)?\s*сч[её]т|correspondent)", re.IGNORECASE)
+_L_LICENSE = re.compile(r"(?:лицензия|license|свидетельство|разрешение)", re.IGNORECASE)
 
-    В конце выполняется разрешение пересечений: если спаны пересекаются,
-    оставляем тот, что начался раньше; при равном начале — более длинный.
-    """
-    spans: List[Span] = []
 
-    # Категории с контрольными суммами
-    if "INN" in enabled_categories:
-        for match in _INN_RE.finditer(text):
-            if _validate_inn(match.group(0)):
-                spans.append(Span(match.start(), match.end(), "INN", match.group(0)))
+def _before(text: str, start: int, window: int = 30) -> str:
+    return text[max(0, start - window):start]
 
-    if "OGRN" in enabled_categories:
-        for match in _OGRN_RE.finditer(text):
-            if _validate_ogrn(match.group(0)):
-                spans.append(Span(match.start(), match.end(), "OGRN", match.group(0)))
 
-    if "BIK" in enabled_categories:
-        for match in _BIK_RE.finditer(text):
-            if _validate_bik(match.group(0)):
-                spans.append(Span(match.start(), match.end(), "BIK", match.group(0)))
+def _after(text: str, end: int, window: int = 10) -> str:
+    return text[end:min(len(text), end + window)]
 
-    if "ACCOUNT" in enabled_categories:
-        for match in _ACCOUNT_RE.finditer(text):
-            if _validate_account(match.group(0)):
-                spans.append(Span(match.start(), match.end(), "ACCOUNT", match.group(0)))
 
-    if "PASSPORT" in enabled_categories:
-        for match in _PASSPORT_RE.finditer(text):
-            if _validate_passport(match.group(0)):
-                spans.append(Span(match.start(), match.end(), "PASSPORT", match.group(0)))
+def _resolve(spans: List[Span]) -> List[Span]:
+    ordered = sorted(spans, key=lambda s: (s.start, -(s.end - s.start), s.priority))
+    kept: List[Span] = []
+    last_end = -1
+    for s in ordered:
+        if s.start >= last_end:
+            kept.append(s)
+            last_end = s.end
+    return kept
 
-    # Категории без валидаторов и без требования лейбла
-    if "KPP" in enabled_categories:
-        for match in _KPP_RE.finditer(text):
-            spans.append(Span(match.start(), match.end(), "KPP", match.group(0)))
 
-    if "SSN" in enabled_categories:
-        for match in _SSN_RE.finditer(text):
-            spans.append(Span(match.start(), match.end(), "SSN", match.group(0)))
+# --------------------------------------------------------------------------
+# Основная функция
+# --------------------------------------------------------------------------
+def find_spans(text: str, enabled_categories: Optional[Set[str]] = None) -> List[Span]:
+    if not text or not text.strip():
+        return []
 
-    # Категории с требованием лейбла
-    if "TAXID" in enabled_categories:
-        for match in _TAXID_RE.finditer(text):
-            start = max(0, match.start() - 30)
-            end = min(len(text), match.end() + 10)
-            context = text[start:end]
-            if _TAXID_LABELS_RE.search(context):
-                spans.append(Span(match.start(), match.end(), "TAXID", match.group(0)))
+    if enabled_categories is None:
+        enabled_categories = {
+            "INN", "OGRN", "KPP", "BIK", "ACCOUNT", "PASSPORT", "SNILS",
+            "CARD", "SSN", "EMAIL", "PHONE", "SWIFT", "IBAN", "CONTRACT",
+        }
+    enabled = set(enabled_categories)
+    out: List[Span] = []
 
-    if "SWIFT" in enabled_categories:
-        for match in _SWIFT_RE.finditer(text):
-            start = max(0, match.start() - 30)
-            end = min(len(text), match.end() + 10)
-            context = text[start:end]
-            if _SWIFT_LABELS_RE.search(context):
-                spans.append(Span(match.start(), match.end(), "SWIFT", match.group(0)))
+    if "INN" in enabled:
+        for m in _INN_RE.finditer(text):
+            v = m.group(0)
+            if not _validate_inn(v):
+                continue
+            label = bool(_L_INN.search(_before(text, m.start(), 12)))
+            out.append(Span(m.start(), m.end(), "INN", v, 0 if label else 3))
 
-    if "IBAN" in enabled_categories:
-        for match in _IBAN_RE.finditer(text):
-            start = max(0, match.start() - 30)
-            end = min(len(text), match.end() + 10)
-            context = text[start:end]
-            if _IBAN_LABELS_RE.search(context):
-                spans.append(Span(match.start(), match.end(), "IBAN", match.group(0)))
+    if "PASSPORT" in enabled:
+        for m in _PASSPORT_RE.finditer(text):
+            v = m.group(0)
+            if not _validate_passport(v):
+                continue
+            has_sep = bool(re.search(r"\d[\s-]\d", v))
+            near = bool(_L_PASSPORT.search(_before(text, m.start(), 25))) or "№" in v
+            # «голый» 10-значный номер в документе с меткой ИНН — это ИНН-кандидат
+            if not has_sep and not near and _L_INN.search(text):
+                continue
+            out.append(Span(m.start(), m.end(), "PASSPORT", v, 0 if near else 2))
 
-    if "CONTRACT" in enabled_categories:
-        for match in re.finditer(r"\b№?\s*[A-ZА-ЯЁ0-9\-]+\/?[A-ZА-ЯЁ0-9\-]*\b", text):
-            start = max(0, match.start() - 30)
-            end = min(len(text), match.end() + 10)
-            context = text[start:end]
-            if _CONTRACT_LABELS_RE.search(context):
-                spans.append(Span(match.start(), match.end(), "CONTRACT", match.group(0)))
+    if "OGRN" in enabled:
+        for m in _OGRN_RE.finditer(text):
+            v = m.group(0)
+            if _validate_ogrn(v):
+                out.append(Span(m.start(), m.end(), "OGRN", v, 1))
 
-    if "EMAIL" in enabled_categories:
-        for match in _EMAIL_RE.finditer(text):
-            spans.append(Span(match.start(), match.end(), "EMAIL", match.group(0)))
+    if "BIK" in enabled:
+        for m in _BIK_RE.finditer(text):
+            v = m.group(0)
+            if _validate_bik(v):
+                out.append(Span(m.start(), m.end(), "BIK", v, 1))
 
-    if "PHONE" in enabled_categories:
-        for match in _PHONE_RE.finditer(text):
-            spans.append(Span(match.start(), match.end(), "PHONE", match.group(0)))
+    if "ACCOUNT" in enabled:
+        for m in _ACCOUNT_RE.finditer(text):
+            v = m.group(0)
+            if _validate_account(v):
+                out.append(Span(m.start(), m.end(), "ACCOUNT", v, 1))
 
-    if "URL" in enabled_categories:
-        for match in _URL_RE.finditer(text):
-            spans.append(Span(match.start(), match.end(), "URL", match.group(0)))
+    if "COR_ACCOUNT" in enabled:
+        for m in _ACCOUNT_RE.finditer(text):
+            if _L_CORR.search(_before(text, m.start(), 30)):
+                out.append(Span(m.start(), m.end(), "COR_ACCOUNT", m.group(0), 1))
 
-    if "ADDRESS" in enabled_categories:
-        for match in _ADDRESS_RE.finditer(text):
-            spans.append(Span(match.start(), match.end(), "ADDRESS", match.group(0)))
+    if "KPP" in enabled:
+        for m in _KPP_RE.finditer(text):
+            v = m.group(0)
+            if _validate_kpp(v):
+                out.append(Span(m.start(), m.end(), "KPP", v, 4))
 
-    if "AMOUNT" in enabled_categories:
-        for match in _AMOUNT_RE.finditer(text):
-            spans.append(Span(match.start(), match.end(), "AMOUNT", match.group(0)))
+    if "SNILS" in enabled:
+        for m in _SNILS_RE.finditer(text):
+            v = m.group(0)
+            if _validate_snils(v):
+                out.append(Span(m.start(), m.end(), "SNILS", v, 1))
 
-    # ------------------------------------------------------------------
-    # Разрешение пересечений
-    # ------------------------------------------------------------------
-    if len(spans) > 1:
-        # Сортируем: раньше начавшийся — первый; при равном start — более длинный
-        spans.sort(key=lambda s: (s.start, -(s.end - s.start)))
-        filtered: List[Span] = []
-        last_end = -1
-        for span in spans:
-            if span.start >= last_end:
-                filtered.append(span)
-                last_end = span.end
-        spans = filtered
+    if "CARD" in enabled:
+        for m in _CARD_RE.finditer(text):
+            v = m.group(0)
+            if _validate_card(v):
+                out.append(Span(m.start(), m.end(), "CARD", v, 4))
 
-    return spans
+    if "SSN" in enabled:
+        for m in _SSN_RE.finditer(text):
+            v = m.group(0)
+            if _validate_ssn(v):
+                out.append(Span(m.start(), m.end(), "SSN", v, 1))
+
+    if "EMAIL" in enabled:
+        for m in _EMAIL_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "EMAIL", m.group(0), 1))
+
+    if "PHONE" in enabled:
+        for m in _PHONE_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "PHONE", m.group(0), 1))
+
+    if "URL" in enabled:
+        for m in _URL_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "URL", m.group(0), 2))
+
+    if "NICKNAME" in enabled:
+        for m in _NICKNAME_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "NICKNAME", m.group(0), 2))
+
+    if "IP" in enabled:
+        for m in _IP_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "IP", m.group(0), 2))
+
+    if "MAC" in enabled:
+        for m in _MAC_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "MAC", m.group(0), 2))
+
+    if "SWIFT" in enabled:
+        for m in _SWIFT_RE.finditer(text):
+            v = m.group(0)
+            if _validate_swift(v) and _L_SWIFT.search(_before(text, m.start(), 20)):
+                out.append(Span(m.start(), m.end(), "SWIFT", v, 1))
+
+    if "IBAN" in enabled:
+        for m in _IBAN_RE.finditer(text):
+            v = m.group(0)
+            if _validate_iban(v) and _L_IBAN.search(_before(text, m.start(), 20)):
+                out.append(Span(m.start(), m.end(), "IBAN", v, 1))
+
+    if "TAXID" in enabled:
+        for m in _TAXID_RE.finditer(text):
+            if _L_TAXID.search(_before(text, m.start(), 30)):
+                out.append(Span(m.start(), m.end(), "TAXID", m.group(0), 1))
+
+    if "CONTRACT" in enabled:
+        for m in _CONTRACT_RE.finditer(text):
+            v = m.group(0)
+            if not re.search(r"\d", v):
+                continue
+            ctx = _before(text, m.start(), 30) + " " + _after(text, m.end(), 5)
+            if _L_CONTRACT.search(ctx):
+                out.append(Span(m.start(), m.end(), "CONTRACT", v, 3))
+
+    if "LICENSE" in enabled:
+        for m in re.finditer(WL + r"[А-ЯЁA-Z0-9\-]{4,20}" + WR, text):
+            if _L_LICENSE.search(_before(text, m.start(), 30)):
+                out.append(Span(m.start(), m.end(), "LICENSE", m.group(0), 3))
+
+    if "PLATE" in enabled:
+        for m in _PLATE_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "PLATE", m.group(0), 3))
+
+    if "VIN" in enabled:
+        for m in _VIN_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "VIN", m.group(0), 3))
+
+    if "PTS" in enabled:
+        for m in _PTS_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "PTS", m.group(0), 3))
+
+    if "EGRN" in enabled:
+        for m in _EGRN_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "EGRN", m.group(0), 2))
+
+    if "POLIS_OMS" in enabled:
+        for m in _POLIS_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "POLIS_OMS", m.group(0), 4))
+
+    if "DATE" in enabled:
+        for m in _DATE_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "DATE", m.group(0), 6))
+
+    if "AMOUNT" in enabled:
+        for m in _AMOUNT_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "AMOUNT", m.group(0).strip(), 6))
+
+    if "ADDRESS" in enabled:
+        for m in _ADDRESS_RE.finditer(text):
+            out.append(Span(m.start(), m.end(), "ADDRESS", m.group(0), 5))
+
+    if "PERSON" in enabled or "COMPANY" in enabled:
+        try:
+            from anonlex.knowledge import extract_entities_full_text, forms_of
+
+            for ent in extract_entities_full_text(text):
+                if ent.category not in enabled:
+                    continue
+                forms = forms_of(ent) if ent.category == "PERSON" else [ent.value]
+                for form in forms:
+                    if not form or len(form) < 3:
+                        continue
+                    pat = re.compile(WL + re.escape(form) + WR)
+                    for m in pat.finditer(text):
+                        out.append(Span(m.start(), m.end(), ent.category, form, 2))
+        except Exception:
+            pass
+
+    return _resolve(out)
+
+
+# --------------------------------------------------------------------------
+# Хелперы для тестов
+# --------------------------------------------------------------------------
+def _only(text: str, category: str) -> List[Span]:
+    return [s for s in find_spans(text, {category}) if s.category == category]
+
+
+def find_inn_in_text(text: str) -> List[Span]:
+    return _only(text, "INN")
+
+
+def find_invalid_inn_skipped(text: str) -> List[Span]:
+    return _only(text, "INN")
+
+
+def find_bik_in_text(text: str) -> List[Span]:
+    return _only(text, "BIK")
+
+
+def find_account_in_text(text: str) -> List[Span]:
+    return _only(text, "ACCOUNT")
+
+
+def find_email_in_text(text: str) -> List[Span]:
+    return _only(text, "EMAIL")
+
+
+def find_phone_in_text(text: str) -> List[Span]:
+    return _only(text, "PHONE")
+
+
+def find_passport_in_text(text: str) -> List[Span]:
+    return _only(text, "PASSPORT")

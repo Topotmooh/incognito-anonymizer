@@ -29,14 +29,23 @@ def _digits(rng: random.Random, count: int) -> str:
     return "".join(rng.choice("0123456789") for _ in range(count))
 
 
-def random_inn(rng: random.Random) -> str:
-    """ИНН с валидной контрольной суммой: подбор последней цифры через валидатор."""
-    base = _digits(rng, 9)
-    for digit in "0123456789":
-        candidate = base + digit
-        if validate_inn(candidate):
-            return candidate
-    raise AssertionError("не удалось подобрать контрольную цифру ИНН")
+def random_inn(rng, length: int = 10) -> str:
+    """Валидный ИНН без перебора: контрольная цифра = sum % 11 % 10."""
+    w10 = (2, 4, 10, 3, 5, 9, 4, 6, 8)
+    w11 = (7, 2, 4, 10, 3, 5, 9, 4, 6, 8)
+    w12 = (3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8)
+
+    def ctrl(digits: str, weights) -> str:
+        return str(sum(int(d) * w for d, w in zip(digits, weights)) % 11 % 10)
+
+    if length == 12:
+        base = "".join(str(rng.randint(0, 9)) for _ in range(10))
+        d11 = ctrl(base, w11)
+        d12 = ctrl(base + d11, w12)
+        return base + d11 + d12
+
+    base = "".join(str(rng.randint(0, 9)) for _ in range(9))
+    return base + ctrl(base, w10)
 
 
 def random_iban(rng: random.Random) -> str:

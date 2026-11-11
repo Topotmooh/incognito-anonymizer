@@ -1,0 +1,96 @@
+{
+  "rules": [
+    {
+      "id": "builtin-fio-initials",
+      "name": "ФИО в формате «Фамилия И.О.»",
+      "category": "PERSON",
+      "regex": "\\b([А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\\s+[А-ЯЁ]\\.\\s?[А-ЯЁ]\\.)\\b",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-addr-city-street",
+      "name": "Адрес: город + улица + дом",
+      "category": "ADDRESS",
+      "regex": "\\b((?:г|город)\\.?\\s+[А-ЯЁ][а-яё-]+,\\s?(?:ул|улица|пр-т|проспект|тракт|пер|переулок|б-р|бульвар|мкр|стр|строение)\\.?\\s?[А-ЯЁа-яё0-9«»-]+,\\s?(?:д|дом|стр|строение|корп|к)\\.?\\s?\\d+(?:,\\s?(?:кв|квартира)\\.?\\s?\\d+)?)",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-addr-street",
+      "name": "Адрес: улица + дом",
+      "category": "ADDRESS",
+      "regex": "\\b((?:ул|улица|тракт|пр-т|проспект|пер|переулок|б-р|бульвар|мкр)\\.?\\s+[А-ЯЁ][а-яё0-9«»-]+,\\s?д\\.?\\s?\\d+(?:,\\s?кв\\.?\\s?\\d+)?)",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-inn-ocr",
+      "name": "ИНН (устойчив к пробелам OCR)",
+      "category": "INN",
+      "regex": "\\bИНН[:\\s]*(\\d(?:\\s?\\d){9,11})\\b",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-ogrn-ocr",
+      "name": "ОГРН/ОГРНИП (устойчив к пробелам OCR)",
+      "category": "OGRN",
+      "regex": "\\bОГРН(?:ИП)?[:\\s]*(\\d(?:\\s?\\d){12,14})\\b",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-kpp-ocr",
+      "name": "КПП (устойчив к пробелам OCR)",
+      "category": "KPP",
+      "regex": "\\bКПП[:\\s]*(\\d(?:\\s?\\d){8})\\b",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-bik-ocr",
+      "name": "БИК (устойчив к пробелам OCR)",
+      "category": "BIK",
+      "regex": "\\bБИК[:\\s]*(\\d(?:\\s?\\d){8})\\b",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-account-long",
+      "name": "Длинный номер счёта (20–25 цифр)",
+      "category": "ACCOUNT",
+      "regex": "\\b(\\d{20,25})\\b",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "builtin-account-labeled",
+      "name": "р/с или к/с с номером",
+      "category": "ACCOUNT",
+      "regex": "\\b(?:р/с|к/с|расчётный счёт|расчетный счет)[:\\s]*(\\d(?:\\s?\\d){17,25})\\b",
+      "enabled": true,
+      "source": "builtin",
+      "created_at": 0.0
+    },
+    {
+      "id": "4996cbe3",
+      "name": "Выучено: Михаила Владиславовича,",
+      "category": "PERSON",
+      "regex": "\\bМихаи[а-яё]{0,4}\\s+Владиславович[а-яё]{0,4}\\b",
+      "value": "Михаила Владиславовича,",
+      "enabled": true,
+      "source": "learned",
+      "created_at": 1793905469.0243707
+    }
+  ],
+  "seeded": true
+}

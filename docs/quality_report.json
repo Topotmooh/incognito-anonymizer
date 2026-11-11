@@ -1,0 +1,94 @@
+{
+  "total_expected": 36,
+  "total_found_exact": 29,
+  "false_positives": 4,
+  "precision": 87.88,
+  "recall": 80.56,
+  "f1_score": 84.06,
+  "by_category": {
+    "COMPANY": {
+      "expected": 4,
+      "found": 3,
+      "precision": 100.0,
+      "recall": 75.0
+    },
+    "INN": {
+      "expected": 4,
+      "found": 3,
+      "precision": 100.0,
+      "recall": 75.0
+    },
+    "KPP": {
+      "expected": 2,
+      "found": 2,
+      "precision": 100.0,
+      "recall": 100.0
+    },
+    "PERSON": {
+      "expected": 8,
+      "found": 6,
+      "precision": 100.0,
+      "recall": 75.0
+    },
+    "ADDRESS": {
+      "expected": 2,
+      "found": 1,
+      "precision": 100.0,
+      "recall": 50.0
+    },
+    "PHONE": {
+      "expected": 3,
+      "found": 3,
+      "precision": 100.0,
+      "recall": 100.0
+    },
+    "EMAIL": {
+      "expected": 1,
+      "found": 1,
+      "precision": 100.0,
+      "recall": 100.0
+    },
+    "CONTRACT": {
+      "expected": 0,
+      "found": 0,
+      "precision": 0.0,
+      "recall": 100.0
+    },
+    "DATE": {
+      "expected": 3,
+      "found": 3,
+      "precision": 60.0,
+      "recall": 100.0
+    },
+    "AMOUNT": {
+      "expected": 3,
+      "found": 3,
+      "precision": 100.0,
+      "recall": 100.0
+    },
+    "PASSPORT": {
+      "expected": 2,
+      "found": 1,
+      "precision": 50.0,
+      "recall": 50.0
+    },
+    "SNILS": {
+      "expected": 2,
+      "found": 2,
+      "precision": 100.0,
+      "recall": 100.0
+    },
+    "POLIS_OMS": {
+      "expected": 1,
+      "found": 1,
+      "precision": 100.0,
+      "recall": 100.0
+    },
+    "DIAGNOSIS": {
+      "expected": 1,
+      "found": 0,
+      "precision": 100.0,
+      "recall": 0.0
+    }
+  }
+}

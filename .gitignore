@@ -1,45 +1,14 @@
-# Python
+@"
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-*.egg-info/
-dist/
-build/
-*.egg
-
-# Virtual environment
+*.pyc
 .venv/
-venv/
-ENV/
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# Environment variables (СЕКРЕТЫ!)
+.pytest_cache/
+*.egg-info/
 .env
-.env.server
-.env.local
-
-# Database
-*.db
-audit.db
-
-# Uploads и результаты
-uploads/
-results/
+.env.*
 *.docx
-*.pdf
 *.doc
-
-# OS
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# Logs
-*.log
+*.pdf
+*.xlsx
+samples/
+"@ | Set-Content .gitignore -Encoding UTF8

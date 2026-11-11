@@ -16,13 +16,13 @@ def make_pdf(text: str) -> bytes:
 
 def test_pdf_inn_replacement() -> None:
     pdf = make_pdf("ИНН 7707083893")
-    result_pdf, mapping, spans = anonymize_pdf(pdf)
+    result_pdf, mapping, spans, _preview, _img = anonymize_pdf(pdf)
     assert spans > 0
     assert len(mapping.entities) > 0
 
 
 def test_pdf_empty() -> None:
     pdf = make_pdf("Простой текст без данных")
-    result_pdf, mapping, spans = anonymize_pdf(pdf)
+    result_pdf, mapping, spans, _preview, _img = anonymize_pdf(pdf)
     assert spans == 0
     assert len(mapping.entities) == 0

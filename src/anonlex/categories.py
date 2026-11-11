@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Dict, Tuple
+from typing import Dict, Set, Tuple
 
 
 class Priority(IntEnum):
@@ -54,6 +54,13 @@ CATALOG: Tuple[Category, ...] = (
     Category("ADDRESS", "Адрес", "Address", "АДРЕС", False, Priority.TEXTUAL),
     Category("CONTRACT", "Номер договора", "Contract No.", "ДОГОВОР", False, Priority.LABELED, needs_label=True),
     Category("AMOUNT", "Денежная сумма", "Amount", "СУММА", False, Priority.LABELED, needs_label=True),
+    # Опциональные (спринт 8+): включаются через пресеты/настройки
+    Category("SNILS", "СНИЛС", "SNILS", "СНИЛС", False, Priority.CHECKSUM, zero_tolerance=True),
+    Category("PLATE", "Номер авто", "Plate", "АВТО", False, Priority.TEXTUAL),
+    Category("DIAGNOSIS", "Диагноз", "Diagnosis", "ДИАГНОЗ", False, Priority.TEXTUAL),
+    Category("POLIS_OMS", "Полис ОМС", "OMS polis", "ПОЛИС", False, Priority.TEXTUAL),
+    Category("BIOMETRIC", "Биометрия", "Biometric", "БИОМЕТРИЯ", False, Priority.CHECKSUM, zero_tolerance=True),
+    Category("BIRTH_CERT", "Свидет. о рожд.", "Birth cert", "СВИДЕТ", False, Priority.TEXTUAL),
 )
 
 
@@ -70,6 +77,11 @@ def by_code(code: str) -> Category:
 def default_enabled() -> Tuple[Category, ...]:
     """Категории, включённые по умолчанию."""
     return tuple(c for c in CATALOG if c.default_on)
+
+
+def default_enabled_codes() -> Set[str]:
+    """Коды категорий по умолчанию — удобно движкам (DOCX/PDF/XLSX)."""
+    return {c.code for c in CATALOG if c.default_on}
 
 # --------------------------------------------------------------------------
 # Цветовая схема категорий (спринт 6, FR-23)
@@ -94,6 +106,12 @@ CATEGORY_COLORS: Dict[str, str] = {
     "IBAN": "#059669",
     "TAXID": "#059669",
     "SSN": "#059669",
+    "SNILS": "#dc2626",
+    "PLATE": "#64748b",
+    "DIAGNOSIS": "#be185d",
+    "POLIS_OMS": "#be185d",
+    "BIOMETRIC": "#be185d",
+    "BIRTH_CERT": "#be185d",
     "DEFAULT": "#64748b",    # серый по умолчанию
 }
 

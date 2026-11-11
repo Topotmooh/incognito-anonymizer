@@ -1,0 +1,156 @@
+{
+  "01_dogovor_postavki.docx": [
+    {
+      "category": "COMPANY",
+      "value": "Ромашка"
+    },
+    {
+      "category": "INN",
+      "value": "7707083893"
+    },
+    {
+      "category": "KPP",
+      "value": "770701001"
+    },
+    {
+      "category": "PERSON",
+      "value": "Петрова Петра Петровича"
+    },
+    {
+      "category": "PERSON",
+      "value": "Сидоров Иван Иванович"
+    },
+    {
+      "category": "INN",
+      "value": "502409876543"
+    },
+    {
+      "category": "ADDRESS",
+      "value": "141000, Московская обл., г. Мытищи, ул. Ленина, д. 10, кв. 5"
+    },
+    {
+      "category": "PHONE",
+      "value": "+7 (900) 123-45-67"
+    },
+    {
+      "category": "EMAIL",
+      "value": "ivan.sidorov@example.com"
+    }
+  ],
+  "02_sudebny_akt.docx": [
+    {
+      "category": "PERSON",
+      "value": "Иванов И.И."
+    },
+    {
+      "category": "PERSON",
+      "value": "Смирновой Анны Владимировны"
+    },
+    {
+      "category": "COMPANY",
+      "value": "ТехноСтрой"
+    },
+    {
+      "category": "AMOUNT",
+      "value": "150 000"
+    },
+    {
+      "category": "PASSPORT",
+      "value": "45 00 123456"
+    },
+    {
+      "category": "DATE",
+      "value": "01.01.2010"
+    },
+    {
+      "category": "SNILS",
+      "value": "123-456-789 01"
+    }
+  ],
+  "03_kadrovyy_prikaz.docx": [
+    {
+      "category": "DATE",
+      "value": "01.11.2024"
+    },
+    {
+      "category": "PERSON",
+      "value": "Кузнецова Дмитрия Сергеевича"
+    },
+    {
+      "category": "AMOUNT",
+      "value": "120 000"
+    },
+    {
+      "category": "PASSPORT",
+      "value": "46 05 № 987654"
+    },
+    {
+      "category": "SNILS",
+      "value": "987-654-321 00"
+    },
+    {
+      "category": "INN",
+      "value": "771234567890"
+    },
+    {
+      "category": "PERSON",
+      "value": "Морозов А.А."
+    }
+  ],
+  "04_meditsinskaya_karta.docx": [
+    {
+      "category": "PERSON",
+      "value": "Волкова Елена Игоревна"
+    },
+    {
+      "category": "DATE",
+      "value": "12.05.1985"
+    },
+    {
+      "category": "POLIS_OMS",
+      "value": "1234567890123456"
+    },
+    {
+      "category": "DIAGNOSIS",
+      "value": "J06.9 Острая инфекция верхних дыхательных путей"
+    },
+    {
+      "category": "ADDRESS",
+      "value": "г. Санкт-Петербург, Невский пр., д. 100, кв. 15"
+    },
+    {
+      "category": "PHONE",
+      "value": "8 (812) 555-44-33"
+    }
+  ],
+  "05_tendernaya_dokumentatsiya.docx": [
+    {
+      "category": "COMPANY",
+      "value": "ГБУЗ «Городская больница № 1»"
+    },
+    {
+      "category": "COMPANY",
+      "value": "МедТехСервис"
+    },
+    {
+      "category": "INN",
+      "value": "7701234567"
+    },
+    {
+      "category": "KPP",
+      "value": "770101001"
+    },
+    {
+      "category": "PERSON",
+      "value": "Николаев Петр Иванович"
+    },
+    {
+      "category": "PHONE",
+      "value": "+79161112233"
+    },
+    {
+      "category": "AMOUNT",
+      "value": "1 500 000.00"
+    }
+  ]
+}
