@@ -102,3 +102,62 @@ def evaluate(
             false_negatives=len(g - p),
         )
     return report
+
+def run_benchmark(docs: int = 10, seed: int = 7) -> dict:
+    "LASTIK_RUN_BENCHMARK: synthetic corpus P/R/F1."
+    import io as _io
+    import random as _random
+    import zipfile as _zip
+    from anonlex.categories import CATALOG
+    from anonlex.corpus import build_document
+    from anonlex.knowledge import normalize_company, normalize_person
+    from anonlex.pipeline import anonymize_docx
+    _W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    def _docx(paragraphs):
+        body = "".join(
+            "<w:p>" + "".join('<w:r><w:t xml:space="preserve">' + r + "</w:t></w:r>" for r in runs) + "</w:p>"
+            for runs in paragraphs
+        )
+        xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+               + "<w:document " + _W + "><w:body>" + body + "</w:body></w:document>")
+        buf = _io.BytesIO()
+        with _zip.ZipFile(buf, "w", _zip.ZIP_DEFLATED) as zf:
+            zf.writestr("[Content_Types].xml", b"<Types/>")
+            zf.writestr("word/document.xml", xml.encode("utf-8"))
+        return buf.getvalue()
+    _norm = {"PERSON": normalize_person, "COMPANY": normalize_company}
+    n = max(1, min(int(docs), 50))
+    rng = _random.Random(seed)
+    gold, pred = set(), set()
+    for i in range(1, n + 1):
+        paragraphs, doc_gold = build_document(rng, i)
+        gold |= set(doc_gold)
+        mapping = anonymize_docx(_docx(paragraphs)).mapping
+        for e in mapping.entities:
+            f = _norm.get(e.category)
+            key = f(e.original_value) if f else e.original_value.casefold()
+            pred.add((e.category, key))
+    cats = sorted({c for c, _ in gold} | {c for c, _ in pred})
+    zero = tuple(c.code for c in CATALOG if c.zero_tolerance)
+    report = evaluate(gold, pred, cats, zero)
+    ov = report.overall()
+    pr = float(ov.precision)
+    rc = float(ov.recall)
+    f1 = (2.0 * pr * rc / (pr + rc)) if (pr + rc) else 0.0
+    return {
+        "documents": n,
+        "seed": seed,
+        "precision": pr,
+        "recall": rc,
+        "f1": f1,
+        "tp": ov.true_positives,
+        "fp": ov.false_positives,
+        "fn": ov.false_negatives,
+        "gates_passed": bool(report.gates_passed()),
+        "zero_tolerance_violations": report.zero_tolerance_violations(),
+        "by_category": {
+            c: {"tp": sc.true_positives, "fp": sc.false_positives, "fn": sc.false_negatives}
+            for c, sc in sorted(report.scores.items())
+        },
+        "text": report.to_text(),
+    }

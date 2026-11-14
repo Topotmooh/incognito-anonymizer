@@ -1,7 +1,7 @@
 """Поиск ПДн в тексте: регулярные выражения + валидаторы контрольных сумм.
 
 Границы:
-  числовые  — (?<!\\d) ... (?!\\d)   ловит "ИНН7707083893", не ловит внутри длинных чисел
+  числовые  — (?<!\d) ... (?!\d)   ловит "ИНН7707083893", не ловит внутри длинных чисел
   текстовые — (?<![А-Яа-яA-Za-z0-9_]) ... корректно для кириллицы
 """
 from __future__ import annotations
@@ -167,6 +167,10 @@ _L_TAXID = re.compile(r"(?:tax\s*id|налоговый\s+id|инн\s+нерез�
 _L_CONTRACT = re.compile(r"(?:договор|контракт|соглашение|№)", re.IGNORECASE)
 _L_CORR = re.compile(r"(?:кор(?:р|\.?)?\s*сч[её]т|correspondent)", re.IGNORECASE)
 _L_LICENSE = re.compile(r"(?:лицензия|license|свидетельство|разрешение)", re.IGNORECASE)
+# СПРИНТ 11.8: лейблы для трёх новых детекторов (DRIVERS_LIC, CRYPTO, TOUR_OP)
+_L_DRIVERS = re.compile(r"(?:водитель|вод\.?\s*удостоверение|driver\s*licen[sc]e)", re.IGNORECASE)
+_L_CRYPTO = re.compile(r"(?:кошел|wallet|crypto|крипт)", re.IGNORECASE)
+_L_TOUR = re.compile(r"(?:туроператор|реестр|tour\s*operator)", re.IGNORECASE)
 
 
 def _before(text: str, start: int, window: int = 30) -> str:
@@ -356,6 +360,25 @@ def find_spans(text: str, enabled_categories: Optional[Set[str]] = None) -> List
     if "ADDRESS" in enabled:
         for m in _ADDRESS_RE.finditer(text):
             out.append(Span(m.start(), m.end(), "ADDRESS", m.group(0), 5))
+
+    # СПРИНТ 11.8: три новых детектора с лейбл-гейтом (каталог 24 -> 37).
+    # Без лейбла в окне 30 символов не срабатывают — ноль ложных на голых числах.
+    # Приоритет 0 у DRIVERS_LIC: формат совпадает с паспортом, при наличии
+    # лейбла удостоверение должно выигрывать пересечение.
+    if "DRIVERS_LIC" in enabled:
+        for m in re.finditer(r"(?<!\d)\d{2}\s?\d{2}\s?\d{6}(?!\d)", text):
+            if _L_DRIVERS.search(_before(text, m.start(), 30)):
+                out.append(Span(m.start(), m.end(), "DRIVERS_LIC", m.group(0), 0))
+
+    if "CRYPTO" in enabled:
+        for m in re.finditer(r"\b(?:bc1[a-z0-9]{39}|0x[a-fA-F0-9]{40})\b", text):
+            if _L_CRYPTO.search(_before(text, m.start(), 30)):
+                out.append(Span(m.start(), m.end(), "CRYPTO", m.group(0), 1))
+
+    if "TOUR_OP" in enabled:
+        for m in re.finditer(r"(?i)\bРТО\s?\d{7}\b", text):
+            if _L_TOUR.search(_before(text, m.start(), 30)):
+                out.append(Span(m.start(), m.end(), "TOUR_OP", m.group(0), 1))
 
     if "PERSON" in enabled or "COMPANY" in enabled:
         try:

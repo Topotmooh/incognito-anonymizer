@@ -1,10 +1,15 @@
 """Каталог категорий сущностей AnonLex.
 
+Спринт 11.8: реестр расширен до 37 категорий.
+10 категорий зарегистрированы поверх уже существующих детекторов finder.py
+(CARD, VIN, PTS, EGRN, COR_ACCOUNT, LICENSE, NICKNAME, IP, MAC, DATE),
+3 получили новые детекторы с лейбл-гейтом (DRIVERS_LIC, CRYPTO, TOUR_OP).
+Все новые категории default_on=False — дефолтный профиль остаётся из 12.
+
 Единый источник правды о категориях: лейблы RU/EN, префиксы плейсхолдеров,
 приоритеты пересечений, флаги включения и нулевой терпимости.
 Модуль не зависит от UI, транспорта и хранилища.
 """
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -36,8 +41,10 @@ class Category:
 
 
 CATALOG: Tuple[Category, ...] = (
+    # --- Люди и организации ---
     Category("PERSON", "ФИО", "Person name", "ФИО", True, Priority.TEXTUAL),
     Category("COMPANY", "Организация", "Company", "КОМПАНИЯ", True, Priority.TEXTUAL),
+    # --- Государственные идентификаторы ---
     Category("INN", "ИНН", "Taxpayer ID", "ИНН", True, Priority.CHECKSUM, zero_tolerance=True),
     Category("KPP", "КПП", "KPP", "КПП", True, Priority.CHECKSUM),
     Category("OGRN", "ОГРН", "OGRN", "ОГРН", True, Priority.CHECKSUM, zero_tolerance=True),
@@ -46,21 +53,40 @@ CATALOG: Tuple[Category, ...] = (
     Category("PASSPORT", "Паспорт РФ", "RF passport", "ПАСПОРТ", True, Priority.CHECKSUM, zero_tolerance=True),
     Category("SSN", "SSN", "SSN", "SSN", False, Priority.CHECKSUM, zero_tolerance=True),
     Category("TAXID", "Tax ID", "Tax ID", "TAXID", False, Priority.LABELED, needs_label=True),
+    # --- Банковские реквизиты ---
     Category("SWIFT", "SWIFT", "SWIFT", "SWIFT", True, Priority.LABELED, needs_label=True),
     Category("IBAN", "IBAN", "IBAN", "IBAN", True, Priority.LABELED, needs_label=True, zero_tolerance=True),
+    Category("COR_ACCOUNT", "Корр. счёт", "Correspondent account", "КОРСЧЁТ", False, Priority.LABELED, needs_label=True, zero_tolerance=True),
+    Category("CARD", "Номер карты", "Card number", "КАРТА", False, Priority.CHECKSUM, zero_tolerance=True),
+    # --- Контакты ---
     Category("EMAIL", "E-mail", "Email", "EMAIL", True, Priority.CHECKSUM),
     Category("PHONE", "Телефон", "Phone", "ТЕЛ", True, Priority.TEXTUAL),
     Category("URL", "URL", "URL", "URL", False, Priority.TEXTUAL),
+    Category("NICKNAME", "Никнейм", "Nickname", "НИК", False, Priority.TEXTUAL),
+    # --- Адреса и суммы ---
     Category("ADDRESS", "Адрес", "Address", "АДРЕС", False, Priority.TEXTUAL),
     Category("CONTRACT", "Номер договора", "Contract No.", "ДОГОВОР", False, Priority.LABELED, needs_label=True),
     Category("AMOUNT", "Денежная сумма", "Amount", "СУММА", False, Priority.LABELED, needs_label=True),
-    # Опциональные (спринт 8+): включаются через пресеты/настройки
+    Category("DATE", "Дата", "Date", "ДАТА", False, Priority.TEXTUAL),
+    # --- Социальные и медицинские ---
     Category("SNILS", "СНИЛС", "SNILS", "СНИЛС", False, Priority.CHECKSUM, zero_tolerance=True),
-    Category("PLATE", "Номер авто", "Plate", "АВТО", False, Priority.TEXTUAL),
-    Category("DIAGNOSIS", "Диагноз", "Diagnosis", "ДИАГНОЗ", False, Priority.TEXTUAL),
     Category("POLIS_OMS", "Полис ОМС", "OMS polis", "ПОЛИС", False, Priority.TEXTUAL),
+    Category("DIAGNOSIS", "Диагноз", "Diagnosis", "ДИАГНОЗ", False, Priority.TEXTUAL),
     Category("BIOMETRIC", "Биометрия", "Biometric", "БИОМЕТРИЯ", False, Priority.CHECKSUM, zero_tolerance=True),
     Category("BIRTH_CERT", "Свидет. о рожд.", "Birth cert", "СВИДЕТ", False, Priority.TEXTUAL),
+    # --- Транспорт и документы ---
+    Category("DRIVERS_LIC", "Вод. удостоверение", "Driver license", "ВОДУД", False, Priority.LABELED, needs_label=True),
+    Category("PLATE", "Номер авто", "Plate", "АВТО", False, Priority.TEXTUAL),
+    Category("VIN", "VIN", "VIN", "VIN", False, Priority.TEXTUAL),
+    Category("PTS", "ПТС/СТС", "Vehicle title", "ПТС", False, Priority.TEXTUAL),
+    Category("LICENSE", "Номер лицензии", "License number", "ЛИЦЕНЗ", False, Priority.LABELED, needs_label=True),
+    Category("TOUR_OP", "Реестр туроператоров", "Tour operator reg.", "ТУРОП", False, Priority.LABELED, needs_label=True),
+    # --- Недвижимость ---
+    Category("EGRN", "Кадастровый номер", "Cadastral number", "ЕГРН", False, Priority.TEXTUAL),
+    # --- Сетевые и прочие ---
+    Category("IP", "IP-адрес", "IP address", "IP", False, Priority.TEXTUAL),
+    Category("MAC", "MAC-адрес", "MAC address", "MAC", False, Priority.TEXTUAL),
+    Category("CRYPTO", "Криптокошелёк", "Crypto wallet", "КРИПТО", False, Priority.LABELED, needs_label=True),
 )
 
 
@@ -83,8 +109,9 @@ def default_enabled_codes() -> Set[str]:
     """Коды категорий по умолчанию — удобно движкам (DOCX/PDF/XLSX)."""
     return {c.code for c in CATALOG if c.default_on}
 
+
 # --------------------------------------------------------------------------
-# Цветовая схема категорий (спринт 6, FR-23)
+# Цветовая схема категорий (спринт 6, FR-23; спринт 11.8: новые коды)
 # --------------------------------------------------------------------------
 
 CATEGORY_COLORS: Dict[str, str] = {
@@ -92,7 +119,10 @@ CATEGORY_COLORS: Dict[str, str] = {
     "OGRN": "#dc2626",
     "BIK": "#dc2626",
     "ACCOUNT": "#dc2626",
+    "COR_ACCOUNT": "#dc2626",
     "PASSPORT": "#dc2626",
+    "CARD": "#dc2626",
+    "SNILS": "#dc2626",
     "KPP": "#ea580c",        # оранжевый
     "PERSON": "#2563eb",     # синий (люди)
     "COMPANY": "#16a34a",    # зелёный (организации)
@@ -106,12 +136,22 @@ CATEGORY_COLORS: Dict[str, str] = {
     "IBAN": "#059669",
     "TAXID": "#059669",
     "SSN": "#059669",
-    "SNILS": "#dc2626",
-    "PLATE": "#64748b",
-    "DIAGNOSIS": "#be185d",
-    "POLIS_OMS": "#be185d",
-    "BIOMETRIC": "#be185d",
-    "BIRTH_CERT": "#be185d",
+    "PLATE": "#4f46e5",
+    "VIN": "#4f46e5",
+    "PTS": "#4f46e5",
+    "DRIVERS_LIC": "#4f46e5",
+    "POLIS_OMS": "#db2777",
+    "DIAGNOSIS": "#db2777",
+    "BIOMETRIC": "#db2777",
+    "BIRTH_CERT": "#db2777",
+    "LICENSE": "#a16207",
+    "TOUR_OP": "#a16207",
+    "DATE": "#a16207",
+    "IP": "#475569",
+    "MAC": "#475569",
+    "CRYPTO": "#475569",
+    "NICKNAME": "#64748b",
+    "EGRN": "#0891b2",
     "DEFAULT": "#64748b",    # серый по умолчанию
 }
 

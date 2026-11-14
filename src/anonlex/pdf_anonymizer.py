@@ -1,22 +1,21 @@
-"""Анонимизация PDF: настоящая redaction через PyMuPDF.
-
-Контракты:
-- enabled по умолчанию = default_enabled_codes() (КОДЫ, не объекты Category)
-- возврат кортежа из 5 значений: (bytes, Mapping, spans, preview, page_image)
-- поиск всех форм ФИО, а не только канонического значения
-- «голые» 10 цифр, валидные как ИНН, относятся к ИНН (метки в PDF теряются)
-"""
+"""PDF анонимизатор с OCR-координатами для redaction на сканах (спринт 9.5)."""
 from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import re
-from typing import Dict, List, Optional, Set, Tuple
+from pathlib import Path
+from typing import List, Set, Tuple
 
-import fitz
+import pymupdf
+from PIL import Image
+import pytesseract
 
+from anonlex import __version__
 from anonlex.categories import by_code, default_enabled_codes, get_color
-from anonlex.finder import find_spans
+from anonlex.finder import Span, find_spans
+from anonlex.knowledge import extract_entities_full_text, forms_of
 from anonlex.mapping import Mapping, MappingEntity
 
 PROCESS_LOG: List[str] = []
@@ -24,230 +23,376 @@ PROCESS_LOG: List[str] = []
 _BL = r"(?<![А-Яа-яЁёA-Za-z0-9_])"
 _BR = r"(?![А-Яа-яЁёA-Za-z0-9_])"
 
-# (start, end, category, canonical_value, surface_text)
-Detected = Tuple[int, int, str, str, str]
+# Пути к Tesseract
+TESSERACT_PATHS = [
+    r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+    r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+]
+TESSERACT_CMD = None
+for _p in TESSERACT_PATHS:
+    if Path(_p).exists():
+        TESSERACT_CMD = _p
+        break
+
+if TESSERACT_CMD:
+    pytesseract.pytesseract.tesseract_cmd = TESSERACT_CMD
+    PROCESS_LOG.append(f"✅ Tesseract найден: {TESSERACT_CMD}")
+else:
+    PROCESS_LOG.append("⚠️ Tesseract не найден. OCR будет недоступен.")
 
 
-def _person_key(value: str) -> str:
+def _log(msg: str) -> None:
+    print(msg)
+    PROCESS_LOG.append(msg)
+
+
+# ---------------------------------------------------------------------------
+# Извлечение текста + координат
+# ---------------------------------------------------------------------------
+def _extract_text_pymupdf(data: bytes) -> str:
     try:
-        from anonlex.knowledge import normalize_person
-        return normalize_person(value)
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            return "".join(page.get_text() for page in doc)
     except Exception:
-        return " ".join(value.lower().split())
+        return ""
 
 
-def _normalize_codes(enabled) -> Set[str]:
-    return {c if isinstance(c, str) else getattr(c, "code", str(c)) for c in enabled}
+def _ocr_page_with_coords(page: pymupdf.Page, dpi: int = 150):
+    """OCR страницы с возвратом (текст, список word-координат).
+    Координаты в формате Tesseract: (left, top, width, height) в пикселях изображения.
+    """
+    pix = page.get_pixmap(dpi=dpi)
+    img = Image.open(io.BytesIO(pix.tobytes("png")))
+    
+    # image_to_data возвращает DataFrame-подобный dict с координатами каждого слова
+    data = pytesseract.image_to_data(img, lang="rus+eng", output_type=pytesseract.Output.DICT)
+    
+    words = []
+    n = len(data["text"])
+    for i in range(n):
+        text = data["text"][i].strip()
+        if text and data["conf"][i] > 30:  # фильтр по уверенности
+            words.append({
+                "text": text,
+                "left": data["left"][i],
+                "top": data["top"][i],
+                "width": data["width"][i],
+                "height": data["height"][i],
+                "block_num": data["block_num"][i],
+                "par_num": data["par_num"][i],
+                "line_num": data["line_num"][i],
+                "word_num": data["word_num"][i],
+            })
+    
+    # Собираем текст построчно
+    text = pytesseract.image_to_string(img, lang="rus+eng")
+    return text, words, pix.width, pix.height
 
 
-def _detect(text: str, enabled: Set[str]) -> List[Detected]:
-    """Все источники: словарь → knowledge (все формы) → finder."""
-    out: List[Detected] = []
-    if not text or not text.strip():
-        return out
+def extract_text_from_pdf(data: bytes) -> str:
+    """Многоуровневое извлечение текста."""
+    if not data or data[:5] != b"%PDF-":
+        return ""
 
-    # 1. Словарь организации — высший приоритет
-    try:
-        from anonlex.org_dict import find_org_spans
-        for s in find_org_spans(text, enabled):
-            out.append((s.start, s.end, s.category, s.value, s.value))
-    except Exception as exc:
-        PROCESS_LOG.append(f"org_dict: {exc}")
+    # Уровень 1: PyMuPDF
+    text = _extract_text_pymupdf(data)
+    if text.strip():
+        _log("✅ Текст извлечён через PyMuPDF (текстовый слой)")
+        return text
 
-    # 2. База знаний: каноническое значение + все поверхностные формы
-    try:
-        from anonlex.knowledge import extract_entities_full_text, forms_of
-        for ent in extract_entities_full_text(text):
-            if ent.category not in enabled:
-                continue
-            for form in forms_of(ent):
-                if not form or len(form) < 3:
+    # Уровень 2: Tesseract OCR
+    if TESSERACT_CMD:
+        try:
+            _log("⏳ Текстовый слой не найден. Запуск OCR через Tesseract...")
+            text_parts = []
+            with pymupdf.open(stream=data, filetype="pdf") as doc:
+                total_pages = len(doc)
+                for page_num in range(total_pages):
+                    page = doc[page_num]
+                    page_text, _, _, _ = _ocr_page_with_coords(page, dpi=150)
+                    if page_text.strip():
+                        text_parts.append(page_text)
+                    _log(f"📄 Страница {page_num + 1}/{total_pages}: OCR завершён")
+            text = "\n".join(text_parts)
+            if text.strip():
+                _log("✅ Текст успешно извлечён через Tesseract OCR")
+                return text
+        except Exception as e:
+            _log(f"❌ OCR ошибка: {e}")
+
+    _log("❌ Текст не удалось извлечь из PDF")
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Поиск сущностей
+# ---------------------------------------------------------------------------
+def _find_all_spans(text: str, enabled: Set[str]) -> List[Span]:
+    spans = list(find_spans(text, enabled_categories=enabled))
+
+    if "PERSON" in enabled or "COMPANY" in enabled:
+        try:
+            entities = extract_entities_full_text(text)
+            for ent in entities:
+                if ent.category not in enabled:
                     continue
-                for m in re.compile(_BL + re.escape(form) + _BR).finditer(text):
-                    out.append((m.start(), m.end(), ent.category, ent.value, form))
-    except Exception as exc:
-        PROCESS_LOG.append(f"knowledge: {exc}")
+                forms = forms_of(ent) if ent.category == "PERSON" else [ent.value]
+                for form in forms:
+                    if not form or len(form) < 3:
+                        continue
+                    pat = re.compile(_BL + re.escape(form) + _BR, re.IGNORECASE)
+                    for m in pat.finditer(text):
+                        spans.append(Span(m.start(), m.end(), ent.category, form))
+        except Exception as e:
+            _log(f"⚠️ Ошибка в knowledge.py: {e}")
 
-    # 3. Регулярный finder
-    try:
-        for s in find_spans(text, enabled_categories=enabled):
-            out.append((s.start, s.end, s.category, s.value, s.value))
-    except Exception as exc:
-        PROCESS_LOG.append(f"finder: {exc}")
+    # Разрешение пересечений
+    ordered = sorted(spans, key=lambda s: (s.start, -(s.end - s.start), getattr(s, "priority", 5)))
+    kept = []
+    last_end = -1
+    for span in ordered:
+        if span.start >= last_end:
+            kept.append(span)
+            last_end = span.end
 
-    # PDF: кириллические метки часто теряются при извлечении (helv и др. шрифты).
-    # «Голые» 10 цифр, валидные как ИНН, относим к ИНН, а не к паспорту.
+    # PDF: голые 10 цифр → INN
     try:
         from anonlex.finder import _validate_inn
     except Exception:
         _validate_inn = None
     if _validate_inn is not None:
-        fixed: List[Detected] = []
-        for st, en, cat, canonical, surface in out:
-            if (
-                cat == "PASSPORT"
-                and surface.isdigit()
-                and len(surface) == 10
-                and _validate_inn(surface)
-            ):
-                cat, canonical = "INN", surface
-            fixed.append((st, en, cat, canonical, surface))
-        out = fixed
+        fixed = []
+        for s in kept:
+            if s.category == "PASSPORT" and s.value.isdigit() and len(s.value) == 10 and _validate_inn(s.value):
+                s = Span(s.start, s.end, "INN", s.value)
+            fixed.append(s)
+        kept = fixed
 
-    # Разрешение пересечений: раньше начался / длиннее — побеждает
-    ordered = sorted(out, key=lambda s: (s[0], -(s[1] - s[0])))
-    kept: List[Detected] = []
-    last_end = -1
-    for item in ordered:
-        if item[0] >= last_end:
-            kept.append(item)
-            last_end = item[1]
     return kept
 
 
-def anonymize_pdf(
-    pdf_bytes: bytes,
-    mapping: Optional[Mapping] = None,
-    enabled: Optional[Set[str]] = None,
-) -> Tuple[bytes, Mapping, int, str, str]:
-    """Анонимизирует PDF. Возвращает (bytes, mapping, spans, preview, page_image)."""
-    PROCESS_LOG.clear()
+# ---------------------------------------------------------------------------
+# Redaction с OCR-координатами (спринт 9.5)
+# ---------------------------------------------------------------------------
+def _redact_with_ocr_coords(
+    data: bytes,
+    entities: List[MappingEntity],
+    dpi: int = 150,
+) -> Tuple[bytes, int]:
+    """Накладывает чёрные плашки на скан-PDF по OCR-координатам."""
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    total_spans = 0
 
-    if enabled is None:
-        enabled = default_enabled_codes()
-    enabled = _normalize_codes(enabled)
+    for page_num in range(len(doc)):
+        page = doc[page_num]
+        page_text, words, img_w, img_h = _ocr_page_with_coords(page, dpi=dpi)
+        
+        # Коэффициенты масштабирования: OCR-координаты в пикселях изображения,
+        # а PyMuPDF работает в пунктах (1 пункт = 1/72 дюйма)
+        # pix.width/height — в пикселях, page.rect.width/height — в пунктах
+        scale_x = page.rect.width / img_w
+        scale_y = page.rect.height / img_h
 
-    doc_hash = hashlib.sha256(pdf_bytes).hexdigest()
-    if mapping is None:
-        mapping = Mapping(file_sha256=doc_hash, engine_version="1.0.0")
-    elif not mapping.file_sha256:
-        mapping.file_sha256 = doc_hash
-
-    # --- Извлечение текста -------------------------------------------------
-    try:
-        probe = fitz.open(stream=pdf_bytes, filetype="pdf")
-        full_text = "\n".join(page.get_text() for page in probe)
-        probe.close()
-    except Exception as exc:
-        PROCESS_LOG.append(f"open failed: {exc}")
-        return pdf_bytes, mapping, 0, "", ""
-
-    # --- Детекция и построение маппинга ------------------------------------
-    counters: Dict[str, int] = {}
-    for e in mapping.entities:
-        counters[e.category] = counters.get(e.category, 0) + 1
-
-    # (category, canonical) -> множество поверхностных форм для поиска
-    surfaces: Dict[Tuple[str, str], Set[str]] = {}
-
-    for _st, _en, cat, canonical, surface in _detect(full_text, enabled):
-        hit = None
-        for e in mapping.entities:
-            if e.category != cat:
-                continue
-            if e.original_value == canonical or (
-                cat == "PERSON"
-                and _person_key(e.original_value) == _person_key(canonical)
-            ):
-                hit = e
-                break
-
-        if hit is None:
-            counters[cat] = counters.get(cat, 0) + 1
-            try:
-                prefix = by_code(cat).placeholder_prefix
-            except KeyError:
-                PROCESS_LOG.append(f"unknown category: {cat}")
-                continue
-            hit = MappingEntity(
-                category=cat,
-                original_value=canonical,
-                placeholder=f"[{prefix}_{counters[cat]}]",
-                occurrences=1,
-                color=get_color(cat),
-            )
-            mapping.add(hit)
-        else:
-            hit.occurrences += 1
-
-        key = (hit.category, hit.original_value)
-        surfaces.setdefault(key, set()).add(surface)
-        surfaces[key].add(hit.original_value)
-
-    if not mapping.entities:
-        return pdf_bytes, mapping, 0, full_text, ""
-
-    # --- Настоящая redaction ----------------------------------------------
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    total = 0
-
-    for page in doc:
-        claimed: Set[Tuple[int, int, int, int]] = set()
-
-        for ent in mapping.entities:
-            if ent.category not in enabled:
-                continue
-
-            terms = surfaces.get((ent.category, ent.original_value), {ent.original_value})
-            # длинные формы первыми, чтобы не резать ФИО по частям
-            for term in sorted(terms, key=len, reverse=True):
-                if not term or not term.strip():
-                    continue
-                try:
-                    rects = page.search_for(term)
-                except Exception as exc:
-                    PROCESS_LOG.append(f"search_for({term!r}): {exc}")
-                    continue
-
-                for rect in rects:
-                    key = (
-                        round(rect.x0, 1), round(rect.y0, 1),
-                        round(rect.x1, 1), round(rect.y1, 1),
+        for ent in entities:
+            # Ищем все вхождения original_value в OCR-словах страницы
+            target = ent.original_value
+            target_words = target.split()
+            
+            # Скользящее окно по словам
+            for i in range(len(words) - len(target_words) + 1):
+                candidate_words = [words[i + j]["text"] for j in range(len(target_words))]
+                candidate_text = " ".join(candidate_words)
+                
+                # Нечёткое сравнение (OCR может ошибаться)
+                if _fuzzy_match(target, candidate_text, threshold=0.7):
+                    # Вычисляем bounding box всей фразы
+                    first = words[i]
+                    last = words[i + len(target_words) - 1]
+                    
+                    left = first["left"]
+                    top = first["top"]
+                    right = last["left"] + last["width"]
+                    bottom = max(w["top"] + w["height"] for w in words[i:i + len(target_words)])
+                    
+                    # Конвертируем в координаты PyMuPDF
+                    rect = pymupdf.Rect(
+                        left * scale_x,
+                        top * scale_y,
+                        right * scale_x,
+                        bottom * scale_y,
                     )
-                    if key in claimed:
-                        continue
-                    claimed.add(key)
+                    
+                    # Добавляем небольшой padding
+                    rect = rect + pymupdf.Rect(-2, -2, 2, 2)
+                    
                     page.add_redact_annot(
                         rect,
                         text=ent.placeholder,
                         fill=(0, 0, 0),
                         text_color=(1, 1, 1),
-                        fontsize=9,
+                        fontsize=8,
                     )
-                    total += 1
+                    total_spans += 1
 
         try:
             page.apply_redactions()
-        except Exception as exc:
-            PROCESS_LOG.append(f"apply_redactions: {exc}")
+        except Exception as e:
+            _log(f"⚠️ Redaction страница {page_num + 1}: {e}")
 
     output_bytes = doc.tobytes(garbage=4, deflate=True)
     doc.close()
+    return output_bytes, total_spans
 
-    # --- Preview и превью-картинка ----------------------------------------
-    preview = full_text
+
+def _fuzzy_match(s1: str, s2: str, threshold: float = 0.7) -> bool:
+    """Нечёткое сравнение строк (для OCR-ошибок)."""
+    s1, s2 = s1.lower().strip(), s2.lower().strip()
+    if s1 == s2:
+        return True
+    if len(s1) < 3 or len(s2) < 3:
+        return False
+    # Простое сравнение по первым символам + длина
+    common = sum(1 for a, b in zip(s1, s2) if a == b)
+    max_len = max(len(s1), len(s2))
+    return common / max_len >= threshold
+
+
+# ---------------------------------------------------------------------------
+# Главная функция
+# ---------------------------------------------------------------------------
+def anonymize_pdf(
+    data: bytes,
+    enabled: Set[str] = None,
+) -> Tuple[bytes, Mapping, int, str, str]:
+    PROCESS_LOG.clear()
+    if enabled is None:
+        enabled = default_enabled_codes()
+
+    file_hash = hashlib.sha256(data).hexdigest()
+    mapping = Mapping(file_sha256=file_hash, engine_version=__version__)
+
+    # 1. Извлекаем текст
+    text = extract_text_from_pdf(data)
+    preview_text = text[:100_000]
+
+    if not text.strip():
+        _log("⚠️ Текст пуст. Возвращаем исходный файл.")
+        return data, mapping, 0, preview_text, ""
+
+    # 2. Находим сущности
+    spans = _find_all_spans(text, enabled)
+    _log(f"🔍 Найдено {len(spans)} потенциальных сущностей")
+
+    # 3. Формируем маппинг
+    counters: dict = {}
+    for span in spans:
+        cat, val = span.category, span.value
+        exists = any(e.category == cat and e.original_value == val for e in mapping.entities)
+        if not exists:
+            counters[cat] = counters.get(cat, 0) + 1
+            try:
+                prefix = by_code(cat).placeholder_prefix
+            except KeyError:
+                prefix = cat
+            mapping.add(MappingEntity(
+                category=cat,
+                original_value=val,
+                placeholder=f"[{prefix}_{counters[cat]}]",
+                occurrences=1,
+                color=get_color(cat),
+            ))
+
+    for ent in mapping.entities:
+        ent.occurrences = sum(
+            1 for s in spans if s.category == ent.category and s.value == ent.original_value
+        ) or 1
+
+    if not mapping.entities:
+        _log("✅ Сущности не найдены.")
+        return data, mapping, 0, preview_text, ""
+
+    # 4. Redaction
+    is_text_layer = bool(_extract_text_pymupdf(data).strip())
+    
+    if is_text_layer:
+        # Текстовый PDF — обычный search_for
+        _log("🔒 Применяется redaction по текстовому слою...")
+        doc = pymupdf.open(stream=data, filetype="pdf")
+        total_spans = 0
+        for ent in mapping.entities:
+            for page in doc:
+                try:
+                    rects = page.search_for(ent.original_value)
+                    for rect in rects:
+                        page.add_redact_annot(rect, text=ent.placeholder, fill=(0, 0, 0), text_color=(1, 1, 1), fontsize=9)
+                        total_spans += 1
+                except Exception:
+                    pass
+            try:
+                page.apply_redactions()
+            except Exception:
+                pass
+        output_bytes = doc.tobytes(garbage=4, deflate=True)
+        doc.close()
+    else:
+        # Скан-PDF — redaction по OCR-координатам
+        _log("🔒 Применяется redaction по OCR-координатам (скан)...")
+        output_bytes, total_spans = _redact_with_ocr_coords(data, list(mapping.entities), dpi=150)
+
+    _log(f"✅ Redaction завершена. Заменено фрагментов: {total_spans}")
+
+    # 5. Превью первой страницы
     page_image = ""
     try:
-        out_doc = fitz.open(stream=output_bytes, filetype="pdf")
-        preview = "\n".join(page.get_text() for page in out_doc)
-        if len(out_doc) > 0:
-            pix = out_doc[0].get_pixmap(dpi=120)
-            page_image = "data:image/png;base64," + base64.b64encode(
-                pix.tobytes("png")
-            ).decode("ascii")
-        out_doc.close()
-    except Exception as exc:
-        PROCESS_LOG.append(f"preview: {exc}")
+        temp_doc = pymupdf.open(stream=output_bytes, filetype="pdf")
+        if len(temp_doc) > 0:
+            pix = temp_doc[0].get_pixmap(dpi=100)
+            page_image = "data:image/png;base64," + base64.b64encode(pix.tobytes("png")).decode("ascii")
+        temp_doc.close()
+    except Exception:
+        pass
 
-    return output_bytes, mapping, total, preview, page_image
+    return output_bytes, mapping, total_spans, preview_text, page_image
 
 
-def extract_text_from_pdf(pdf_bytes: bytes) -> str:
-    """Извлекает текст из PDF. При ошибке — пустая строка."""
+def extract_text_from_pdf_safe(data: bytes) -> str:
     try:
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        text = "\n".join(page.get_text() for page in doc)
-        doc.close()
-        return text
+        return extract_text_from_pdf(data)
     except Exception:
         return ""
+
+# === LASTIK_PORTABLE_TESSERACT: portable copy has priority ===
+def _find_tesseract():
+    import os as _os, shutil as _sh, sys as _sys
+    from pathlib import Path as _P
+    c = []
+    if getattr(_sys, "frozen", False):
+        c.append(_P(_sys._MEIPASS) / "tesseract" / "tesseract.exe")
+        c.append(_P(_sys.executable).parent / "tesseract" / "tesseract.exe")
+    c.append(_P(__file__).resolve().parents[2] / "vendor" / "tesseract" / "tesseract.exe")
+    c += [
+        _P(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+        _P(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+        _P(_os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Tesseract-OCR" / "tesseract.exe",
+    ]
+    for x in c:
+        try:
+            if x.is_file():
+                return str(x)
+        except Exception:
+            pass
+    return _sh.which("tesseract")
+
+
+TESSERACT_CMD = _find_tesseract()
+if TESSERACT_CMD:
+    try:
+        import os as _os
+        from pathlib import Path as _P
+        pytesseract.pytesseract.tesseract_cmd = TESSERACT_CMD
+        _td = _P(TESSERACT_CMD).parent / "tessdata"
+        if _td.is_dir():
+            _os.environ["TESSDATA_PREFIX"] = str(_td)
+        PROCESS_LOG.append("Tesseract (portable-first): " + TESSERACT_CMD)
+    except Exception:
+        pass

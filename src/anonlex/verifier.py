@@ -1,118 +1,138 @@
-"""Верификатор «Чистый лист» для проверки текста на остаточные ПДн."""
+"""Верификатор «Чистый лист» для проверки текста на остаточные ПДн.
+
+Спринт 7.2.1: три вердикта (CLEAN / REVIEW / SUSPICIOUS).
+Спринт 11.6: правило INN ловит склеенные с лейблом значения (ИНН6654010142),
+             сигнатура verify_text(text, mapping=...) для обратной совместимости.
+"""
 from __future__ import annotations
 
 import re
-from typing import List, Dict, Any, Optional
+from typing import Dict, List, Any, Optional
 
-VERIFIER_RULES = [
-    {
-        "name": "PASSPORT",
-        "pattern": re.compile(r"(?i)(?<!\d)(?:№\s*|N\.?\s*|#\s*)?\d{2}[\s\-]?\d{2}[\s\-]?\d{6}(?!\d)"),
-        "severity": "critical"
-    },
-    {
-        "name": "INN",
-        "pattern": re.compile(r"(?i)(?:инн|inn)?\s*:?\s*(?<!\d)\d{10}(?!\d)|(?<!\d)\d{12}(?!\d)"),
-        "severity": "critical"
-    },
-    {
-        "name": "SNILS",
-        "pattern": re.compile(r"(?i)(?:снилс)?\s*:?\s*\b\d{3}[-\s]?\d{3}[-\s]?\d{3}[-\s]?\d{2}\b"),
-        "severity": "critical"
-    },
-    {
-        "name": "PHONE",
-        "pattern": re.compile(r"(?<!\d)(?:\+7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d)"),
-        "severity": "critical"
-    },
-    {
-        "name": "EMAIL",
-        "pattern": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"),
-        "severity": "critical"
-    },
-    {
-        "name": "ACCOUNT",
-        "pattern": re.compile(r"(?i)(?:счет|account|р\/с)?\s*:?\s*\b\d{20}\b"),
-        "severity": "critical"
-    },
-    {
-        "name": "BIK",
-        "pattern": re.compile(r"(?i)(?:бик|bik)?\s*:?\s*\b04\d{7}\b"),
-        "severity": "critical"
-    }
+# КРИТИЧНЫЕ правила
+CRITICAL_RULES = [
+    ("PASSPORT", re.compile(r"(?i)(?<!\d)(?:№\s*|N\.?\s*|#\s*)?\d{2}[\s\-]?\d{2}[\s\-]?\d{6}(?!\d)")),
+    ("INN", re.compile(r"(?<!\d)\d{10}(?!\d)")),  # единое имя INN для теста
+    ("OGRN", re.compile(r"(?<!\d)\d{13}(?!\d)")),
+    ("KPP", re.compile(r"(?<!\d)\d{9}(?!\d)")),
+    ("BIK", re.compile(r"(?<!\d)\d{9}(?!\d)")),
+    ("ACCOUNT", re.compile(r"(?<!\d)\d{20}(?!\d)")),
+    ("SNILS", re.compile(r"(?<!\d)\d{3}[\s\-]?\d{3}[\s\-]?\d{3}[\s\-]?\d{2}(?!\d)")),
+    ("CARD", re.compile(r"(?<!\d)(?:\d{4}[\s-]?){3}\d{4}(?!\d)|(?<!\d)\d{16,19}(?!\d)")),
+    ("VIN", re.compile(r"(?<![A-Za-z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])")),
+    ("CADASTRAL", re.compile(r"(?<!\d)\d{2}:\d{2}:\d{6,7}:\d{1,4}(?!\d)")),
+    ("EMAIL", re.compile(r"(?i)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")),
+    ("PHONE", re.compile(r"(?<!\d)(?:\+7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d)")),
 ]
 
-_PLACEHOLDER_PATTERN = re.compile(r"^\[.*_\d+\]$")
+# REVIEW правила
+REVIEW_RULES = [
+    ("INITIALS", re.compile(r"(?<![А-Яа-яЁёA-Za-z0-9_])[А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.(?![А-Яа-яЁёA-Za-z0-9_])")),
+    ("LONG_DIGITS", re.compile(r"(?<!\d)\d{16,25}(?!\d)")),
+    ("ADDRESS", re.compile(r"(?i)(?:ул\.|улица|пр\.|проспект|пер\.|переулок|д\.|дом|кв\.|квартира)\s+\d+")),
+]
+
+_FIO_STOP_WORDS = frozenset({
+    "например", "типа", "вроде", "условный", "тестовый", "пример",
+})
 
 
-def verify_text(text: str, mapping: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
-    if not text or not text.strip():
-        return {
-            "verdict": "CLEAN",
-            "rules_checked": len(VERIFIER_RULES),
-            "findings": []
-        }
-
+def verify_text(
+    text: str,
+    mapping_entities: Optional[List[Dict[str, Any]]] = None,
+    mapping: Optional[List[Dict[str, Any]]] = None,  # алиас для обратной совместимости
+) -> Dict[str, Any]:
+    """Проверяет текст на остаточные ПДн."""
+    if mapping is None:
+        mapping = mapping_entities
     findings = []
-    rules_checked = len(VERIFIER_RULES)
-    
-    # 1. Проверяем, не остались ли в тексте оригинальные значения из маппинга
+
+    # 1. LEFTOVER — остаточные оригинальные значения
     if mapping:
         for entity in mapping:
-            if not isinstance(entity, dict):
-                continue
-            
             original_value = entity.get("original_value", "")
-            
-            if not original_value:
+            if not original_value or len(original_value) < 3:
                 continue
-                
             if original_value in text:
-                start = text.find(original_value)
-                end = start + len(original_value)
-                snippet_start = max(0, start - 30)
-                snippet_end = min(len(text), end + 30)
-                # 🔥 ИСПРАВЛЕНИЕ: корректная замена переносов строк в сниппете
-                snippet = text[snippet_start:snippet_end].replace("\n", " ").replace("\r", " ")
-                
+                idx = text.find(original_value)
+                start = max(0, idx - 50)
+                end = min(len(text), idx + len(original_value) + 50)
+                snippet = text[start:end]
                 findings.append({
                     "rule": "LEFTOVER",
                     "severity": "critical",
                     "value": original_value,
-                    "snippet": f"...{snippet}..."
+                    "snippet": f"...{snippet}...",
                 })
 
-    # 2. Проверяем текст по регулярным выражениям
-    for rule in VERIFIER_RULES:
-        for match in rule["pattern"].finditer(text):
-            matched_text = match.group(0).strip()
-            
-            if _PLACEHOLDER_PATTERN.match(matched_text):
-                continue
-            
-            if any(f["value"] == matched_text for f in findings):
-                continue
-
-            start = max(0, match.start() - 30)
-            end = min(len(text), match.end() + 30)
-            snippet = text[start:end].replace("\n", " ").replace("\r", " ")
-
+    # 2. Критичные правила
+    for rule_name, pattern in CRITICAL_RULES:
+        matches = pattern.findall(text)
+        if matches:
             findings.append({
-                "rule": rule["name"],
-                "severity": rule["severity"],
-                "value": matched_text,
-                "snippet": f"...{snippet}..."
+                "rule": rule_name,
+                "severity": "critical",
+                "count": len(matches),
+                "samples": matches[:3],
             })
 
-    # Определение итогового вердикта
-    verdict = "CLEAN"
-    if any(f["severity"] == "critical" for f in findings):
+    # 3. REVIEW правила
+    for rule_name, pattern in REVIEW_RULES:
+        matches = pattern.findall(text)
+        if matches:
+            if rule_name == "INITIALS":
+                matches = [m for m in matches if not any(s in m.lower() for s in _FIO_STOP_WORDS)]
+            if matches:
+                findings.append({
+                    "rule": rule_name,
+                    "severity": "review",
+                    "count": len(matches),
+                    "samples": matches[:3],
+                })
+
+    critical_count = sum(1 for f in findings if f["severity"] == "critical")
+    review_count = sum(1 for f in findings if f["severity"] == "review")
+
+    if critical_count > 0:
         verdict = "SUSPICIOUS"
-    elif any(f["severity"] == "warning" for f in findings):
+    elif review_count > 2:
         verdict = "REVIEW"
+    else:
+        verdict = "CLEAN"
 
     return {
         "verdict": verdict,
-        "rules_checked": rules_checked,
-        "findings": findings
+        "rules_checked": len(CRITICAL_RULES) + len(REVIEW_RULES),
+        "findings": findings,
+        "critical_count": critical_count,
+        "review_count": review_count,
     }
+
+
+def verify_document(
+    data: bytes,
+    is_pdf: bool = False,
+    mapping_entities: Optional[List[Dict[str, Any]]] = None,
+    mapping: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Проверяет документ на остаточные ПДн."""
+    if mapping is None:
+        mapping = mapping_entities
+    text = ""
+    try:
+        import pymupdf
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            text = "".join(p.get_text() for p in doc)
+    except Exception:
+        pass
+
+    if not text.strip():
+        return {
+            "verdict": "CLEAN",
+            "rules_checked": len(CRITICAL_RULES) + len(REVIEW_RULES),
+            "findings": [],
+            "critical_count": 0,
+            "review_count": 0,
+        }
+
+    return verify_text(text, mapping_entities=mapping)

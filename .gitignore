@@ -128,3 +128,16 @@ Desktop.ini
 *.spec.bak
 *.manifest.bak
 release/ содержимое .gitignore выше
+# --- Временная диагностика ---
+_tmp_*
+check_*.py
+*.diff
+BUGS.md
+server/users.json
+server/audit.db
+server/org_dict.json
+
+vendor/
+
+bm.b64
+bm_patch.py
