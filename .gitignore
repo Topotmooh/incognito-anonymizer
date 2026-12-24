@@ -141,3 +141,14 @@ vendor/
 
 bm.b64
 bm_patch.py
+
+.env
+.env.server
+*.log
+patch.b64
+_recovered/
+.venv*/
+dist/
+build/
+htmlcov/
+
